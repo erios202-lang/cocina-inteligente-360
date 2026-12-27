@@ -252,7 +252,7 @@ async function serverCall(method,...args){
  if(['listarInformeGeneral','generarInformeGeneral'].includes(method)) throw new Error('Informe general pendiente de habilitar en la API.');
  if(!navigator.onLine) throw new Error('Se requiere conexión a internet.');
  let response;
- try { response=await fetch(MAESTRIA_API,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},redirect:'follow',credentials:'omit',cache:'no-store',body:JSON.stringify({accion:method,args,pin})}); }
+ try { response=await fetch(MAESTRIA_API,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},redirect:'follow',credentials:'omit',cache:'no-store',body:JSON.stringify({accion:method==='getEstadisticas'?'indicadores':method,args,pin})}); }
  catch(e){throw new Error('No se pudo conectar con MAESTRÍA. Verifica la conexión y los permisos de la API.');}
  if(!response.ok) throw new Error('Error de conexión HTTP '+response.status);
  let result;try{result=await response.json()}catch(e){throw new Error('La API no devolvió una respuesta válida.');}
