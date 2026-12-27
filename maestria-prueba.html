@@ -495,7 +495,7 @@ const ciPinModal=$('ciPinModal'),ciPinForm=$('ciPinForm'),ciPinInput=$('ciPinInp
 function ciRequestPin(){
  if(pinSession)return Promise.resolve(pinSession);
  if(ciPinPending)return ciPinPending.promise;
- if(!ciConnected())return Promise.reject(new Error('Conéctate a internet para acceder a los datos reales.'));
+
  let resolve,reject;
  const promise=new Promise((ok,no)=>{resolve=ok;reject=no});
  ciPinPending={promise,resolve,reject};
@@ -506,21 +506,27 @@ function ciRequestPin(){
  setTimeout(()=>{if(ciPinPending)ciPinInput.focus()},40);
  return promise;
 }
-function ciFinishPin(cancelled){
- if(!ciPinPending)return;
- if(!cancelled&&!ciPinInput.value){$('ciPinError').textContent='Introduce tu clave privada.';ciPinInput.focus();return}
+async function ciFinishPin(cancelled){
+ if(!ciPinPending||ciPinPending.validating)return;
+ if(cancelled)return;
+ const value=ciPinInput.value;
+ if(!value){$('ciPinError').textContent='Introduce tu clave privada.';return}
  const pending=ciPinPending;
- // Do not trim or rewrite the password: Apps Script compares the exact string.
- const value=cancelled?'':ciPinInput.value;
- ciPinPending=null;
- ciPinInput.value='';$('ciPinError').textContent='';
- if(typeof ciPinModal.close==='function'&&ciPinModal.open)ciPinModal.close();
- ciPinModal.removeAttribute('open');ciPinModal.classList.remove('pin-fallback');$('ciPinShade').classList.add('hidden');
- if(cancelled){pending.reject(new Error('Se canceló el acceso.'));return}
- pinSession=value;pending.resolve(value);
+ const submit=ciPinForm.querySelector('button[type=submit]');
+ pending.validating=true;submit.disabled=true;ciPinInput.disabled=true;
+ $('ciPinError').textContent='Validando acceso…';
+ try{
+  const result=await serverCall('getEstadisticas',value);
+  pinSession=value;statsCache=result;ciIndicatorsDirty=false;
+  ciPinPending=null;ciPinInput.value='';$('ciPinError').textContent='';
+  if(typeof ciPinModal.close==='function'&&ciPinModal.open)ciPinModal.close();
+  ciPinModal.removeAttribute('open');ciPinModal.classList.remove('pin-fallback');$('ciPinShade').classList.add('hidden');
+  ciPaintIndicators();pending.resolve(value);
+ }catch(e){$('ciPinError').textContent=e.message;ciPinInput.value='';}
+ finally{pending.validating=false;submit.disabled=false;ciPinInput.disabled=false;if(ciPinPending)ciPinInput.focus();}
 }
 ciPinForm.addEventListener('submit',event=>{event.preventDefault();ciFinishPin(false)});
-$('ciPinCancel').addEventListener('click',()=>ciFinishPin(true));
+$('ciPinCancel').hidden=true;
 ciPinModal.addEventListener('cancel',event=>{event.preventDefault();ciFinishPin(true)});
 
 
@@ -558,8 +564,8 @@ function ciPaintIndicators(){
  kpi(m?ciFmt(m.yield,' %'):'—','Rendimiento<br>de sopas','chart')+
  kpi(m?ciFmt(m.waste,' kg'):'—','Mermas registradas<br>de sopas','scale')+
  kpi(m?ciFmt(m.days):'—','Días de producción','calendar');
- const status=$('ciIndicatorText');if(status)status.textContent=!ciConnected()?'Conéctate a internet para consultar los datos reales.':m?'Indicadores del mes · Sopas finalizadas para pesos y rendimiento.':'Consulta los indicadores reales con tu clave de acceso.';
- const btn=$('ciIndicatorBtn');if(btn){btn.disabled=ciLoadingIndicators;btn.textContent=m?'Actualizar indicadores':'Consultar indicadores'}
+ const status=$('ciIndicatorText');if(status)status.textContent=!ciConnected()?'Conéctate a internet para consultar los datos reales.':m?'Indicadores del mes · Sopas finalizadas para pesos y rendimiento.':'Los indicadores se cargan al iniciar sesión.';
+ const btn=$('ciIndicatorBtn');if(btn){btn.disabled=ciLoadingIndicators;btn.textContent='Actualizar indicadores'}
 }
 async function ciRefreshIndicators(interactive){
  if(ciLoadingIndicators||busy||soupBusy)return;
@@ -632,7 +638,7 @@ function ciSettings(){
  (pinSession?'<div class="panel"><button class="secondary" onclick="ciClosePrivateSession()">Cerrar sesión privada</button></div>':''),'settings');
 }
 function ciClosePrivateSession(){
- if(busy||soupBusy)return;pinSession='';statsCache=null;ciIndicatorsDirty=true;ciPaintIndicators();ciSettings();
+ if(busy||soupBusy)return;pinSession='';statsCache=null;ciIndicatorsDirty=true;ciPaintIndicators();showHome();ciRequestPin().catch(()=>{});
 }
 function go(route){
  if(busy||soupBusy){alert('Espera a que termine el guardado o la carga antes de cambiar de pantalla.');return}
@@ -652,7 +658,7 @@ function showNotices(){
  ciDialog.showModal();
 }
 function eNotice(v){return esc(v)}
-$('ciDashboard').innerHTML=ciHomeMarkup();hydrateLogos();ciPaintIndicators();drawNav();
+$('ciDashboard').innerHTML=ciHomeMarkup();hydrateLogos();ciPaintIndicators();drawNav();ciRequestPin().catch(()=>{});
 
 </script>
 </body>
