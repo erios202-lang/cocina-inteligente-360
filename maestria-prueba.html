@@ -193,13 +193,13 @@ body{background:radial-gradient(ellipse at 75% 0%,#0a3b2c 0%,#031c15 42%,#031b14
 <nav class="bottom" id="bottom" aria-label="Navegación inferior"></nav>
 <dialog class="dialog" id="dialog"><button class="close" aria-label="Cerrar" onclick="dialog.close()">×</button><div id="dialogContent"></div></dialog>
 
-<div id="ciPinShade" class="hidden" aria-hidden="true"></div>
-<dialog class="dialog ci-pin-dialog" id="ciPinModal" aria-labelledby="ciPinTitle">
+<div id="ciPinShade" class="" aria-hidden="true"></div>
+<dialog class="dialog ci-pin-dialog pin-fallback" id="ciPinModal" open aria-labelledby="ciPinTitle">
  <div class="pin-head"><span class="pin-lock" aria-hidden="true">◆</span><div><h2 id="ciPinTitle">Acceso privado</h2><p>Introduce tu clave de Cocina Inteligente 360°.</p></div></div>
  <form id="ciPinForm" autocomplete="off">
   <div class="field"><label for="ciPinInput">Clave de acceso</label><input id="ciPinInput" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
   <div id="ciPinError" role="status" aria-live="polite"></div>
-  <div class="actions"><button class="secondary" id="ciPinCancel" type="button">Cancelar</button><button class="goldbtn" type="submit">Acceder</button></div>
+  <div class="actions"><button class="secondary" id="ciPinCancel" type="button" hidden>Cancelar</button><button class="goldbtn" type="submit">Acceder</button></div>
  </form>
 </dialog>
 
@@ -501,7 +501,7 @@ function ciRequestPin(){
  ciPinPending={promise,resolve,reject};
  ciPinInput.value='';
  $('ciPinError').textContent='';
- try{if(typeof ciPinModal.showModal==='function')ciPinModal.showModal();else throw new Error('Fallback')}
+ try{ciPinModal.removeAttribute('open');ciPinModal.classList.remove('pin-fallback');if(typeof ciPinModal.showModal==='function')ciPinModal.showModal();else throw new Error('Fallback')}
  catch(e){ciPinModal.classList.add('pin-fallback');ciPinModal.setAttribute('open','');$('ciPinShade').classList.remove('hidden')}
  setTimeout(()=>{if(ciPinPending)ciPinInput.focus()},40);
  return promise;
@@ -634,13 +634,14 @@ function ciPending(id){
 }
 function ciSettings(){
  ciHub('Ajustes','Información de la aplicación y acceso privado.',
- '<div class="panel"><div class="module-preview"><img data-logo alt="Ícono original" style="width:76px;height:76px;border-radius:15px"><div><h2 style="margin:0">MAESTRÍA 2.0</h2><p>Cocina Inteligente 360°</p></div></div><div class="rows" style="margin-top:15px"><div class="rowline"><span>Conexión</span><b>'+(ciConnected()?'Internet disponible':'Sin conexión')+'</b></div><div class="rowline"><span>Clave privada</span><b>'+(pinSession?'Sesión iniciada':'Se solicita al consultar o guardar')+'</b></div></div></div>'+
+ '<div class="panel"><div class="module-preview"><img data-logo alt="Ícono original" style="width:76px;height:76px;border-radius:15px"><div><h2 style="margin:0">MAESTRÍA 2.0</h2><p>Cocina Inteligente 360°</p></div></div><div class="rows" style="margin-top:15px"><div class="rowline"><span>Conexión</span><b>'+(ciConnected()?'Internet disponible':'Sin conexión')+'</b></div><div class="rowline"><span>Clave privada</span><b>'+(pinSession?'Sesión iniciada':'Se solicita al abrir la aplicación')+'</b></div></div></div>'+
  (pinSession?'<div class="panel"><button class="secondary" onclick="ciClosePrivateSession()">Cerrar sesión privada</button></div>':''),'settings');
 }
 function ciClosePrivateSession(){
  if(busy||soupBusy)return;pinSession='';statsCache=null;ciIndicatorsDirty=true;ciPaintIndicators();showHome();ciRequestPin().catch(()=>{});
 }
 function go(route){
+ if(!pinSession){ciRequestPin().then(()=>go(route)).catch(console.error);return;}
  if(busy||soupBusy){alert('Espera a que termine el guardado o la carga antes de cambiar de pantalla.');return}
  if(ciCurrent==='wizard'&&!ciProteinClosed)capture();
  if(route==='home')return showHome();
@@ -658,7 +659,7 @@ function showNotices(){
  ciDialog.showModal();
 }
 function eNotice(v){return esc(v)}
-$('ciDashboard').innerHTML=ciHomeMarkup();hydrateLogos();ciPaintIndicators();drawNav();ciRequestPin().catch(()=>{});
+ciRequestPin().catch(console.error);$('ciDashboard').innerHTML=ciHomeMarkup();hydrateLogos();ciPaintIndicators();drawNav();
 
 </script>
 </body>
