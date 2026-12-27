@@ -1,0 +1,172 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAESTRÍA 2.0 | Prueba API</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 24px;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: #08251e;
+  color: #ffffff;
+  font-family: system-ui, sans-serif;
+}
+
+main {
+  width: 100%;
+  max-width: 420px;
+  padding: 28px;
+  background: #10392e;
+  border: 1px solid #a58a4c;
+  border-radius: 20px;
+}
+
+h1 {
+  color: #e5c47c;
+  text-align: center;
+}
+
+p {
+  text-align: center;
+  color: #b9ccc4;
+}
+
+input, button {
+  width: 100%;
+  padding: 15px;
+  margin-top: 12px;
+  border-radius: 10px;
+  font-size: 16px;
+}
+
+input {
+  background: #08251e;
+  border: 1px solid #657e72;
+  color: white;
+}
+
+button {
+  background: #e5c47c;
+  color: #08251e;
+  border: none;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+}
+
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.6;
+}
+</style>
+</head>
+
+<body>
+
+<main>
+  <h1>MAESTRÍA 2.0</h1>
+  <p>Prueba de conexión segura</p>
+
+  <input
+    id="pin"
+    type="password"
+    placeholder="Introduce tu PIN"
+    autocomplete="off"
+  >
+
+  <button id="btn" onclick="probar()">
+    Comprobar conexión
+  </button>
+
+  <pre id="resultado" aria-live="polite"></pre>
+</main>
+
+<script>
+
+const API_URL =
+  "https://script.google.com/macros/s/AKfycbx6XULc1AZRF_W5oKbkLMZi1RmYBFxgX2Gcx4T03LmMVjsmWmm0BNCP_kYTUjttod1FAA/exec";
+
+async function probar() {
+
+  const campo = document.getElementById("pin");
+  const pin = campo.value;
+  const resultado = document.getElementById("resultado");
+  const btn = document.getElementById("btn");
+
+  if (!pin) {
+    resultado.textContent = "Introduce tu PIN.";
+    return;
+  }
+
+  btn.disabled = true;
+  resultado.textContent = "Comprobando conexión...";
+
+  try {
+
+    const respuesta = await fetch(API_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "text/plain;charset=UTF-8"
+      },
+      redirect: "follow",
+      credentials: "omit",
+      body: JSON.stringify({
+        accion: "indicadores",
+        pin: pin
+      })
+    });
+
+    if (!respuesta.ok) {
+      throw new Error("HTTP " + respuesta.status);
+    }
+
+    const json = await respuesta.json();
+
+    if (!json.ok) {
+      throw new Error(json.mensaje || "Acceso denegado.");
+    }
+
+    const datos = json.datos;
+
+    resultado.textContent =
+      "✅ CONEXIÓN EXITOSA\n\n" +
+      "✓ PIN validado\n" +
+      "✓ API funcionando\n" +
+      "✓ Base de datos conectada\n\n" +
+      "Producciones de proteínas: " +
+      datos.proteinas.length + "\n" +
+      "Producciones de sopas: " +
+      datos.sopas.length + "\n" +
+      "Registros de mermas: " +
+      datos.mermas.length;
+
+  } catch (error) {
+
+    resultado.textContent =
+      "❌ Error de conexión\n\n" + error.message;
+
+  } finally {
+
+    campo.value = "";
+    btn.disabled = false;
+
+  }
+}
+
+</script>
+
+</body>
+</html>
