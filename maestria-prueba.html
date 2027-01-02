@@ -159,6 +159,14 @@ body{background:radial-gradient(ellipse at 75% 0%,#0a3b2c 0%,#031c15 42%,#031b14
 #ciPinError{color:#ffcfb8;font-size:13px;margin-top:7px}
 .ci-pin-dialog.pin-fallback[open]{display:block;position:fixed;z-index:101;inset:50% auto auto 50%;transform:translate(-50%,-50%);margin:0}
 @media(max-width:480px){.ci-pin-dialog{padding:19px}.ci-pin-dialog .actions button{flex:1}}
+
+/* Recetario: estilos propios, independientes del formulario de producción. */
+#recRows{display:grid;gap:10px;margin-top:12px;min-width:0}
+#recRows button.card{appearance:none;-webkit-appearance:none;display:block;width:100%;min-width:0;min-height:60px;padding:16px 18px;text-align:left;font:inherit;line-height:1.4;color:#f6f4e9;background:#103d2f;border:1px solid #5a806a;border-radius:10px;box-shadow:none;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+#recRows button.card strong{display:block;color:#f6f4e9;font-weight:700}
+#recRows button.card small{display:block;margin-top:4px;color:#bed8c8;font-size:.85em}
+#recRows button.card:hover{background:#174b39;border-color:#e9bd64}
+#recRows button.card:focus-visible{outline:2px solid #e9bd64;outline-offset:3px}
 </style>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
