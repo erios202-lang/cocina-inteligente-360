@@ -665,38 +665,59 @@ function showNotices(){
 }
 function eNotice(v){return esc(v)}
 // Recetas MAESTRÍA — utiliza la sesión privada de la aplicación.
-let recMode='hub',recDraft=null,recPhoto='',recDirty=false,recList=[],recScale='',recError='';
+let recMode='hub',recDraft=null,recPhoto='',recSource='',recDirty=false,recList=[],recScale='',recError='';
 const recKeys=[['codigo','Código del formato'],['versionFormato','Versión del formato'],['fechaAprobacionFormato','Fecha aprobación formato','date'],['consecutivo','Consecutivo'],['version','Versión'],['categoria','Categoría'],['area','Utilizada en'],['fechaAprobacion','Fecha de aprobación','date'],['nombre','Nombre de la receta'],['rendimiento','Rendimiento (cantidad)','number'],['unidadRendimiento','Unidad de rendimiento'],['porcionCliente','Porción para el cliente'],['vidaUtil','Vida útil'],['tiempo','Tiempo de cocción / preparación'],['conservacion','Conservación'],['elaborado','Elaborado por'],['revisado','Revisado por'],['aprobado','Aprobado por']];
 const recIngredientKeys=[['peso','Peso','number'],['pesoUnidad','Unidad peso'],['nombre','Ingrediente'],['cantidad','Cantidad aproximada','number'],['unidad','Unidad'],['asociada','Ficha técnica asociada']];
 function recEmptyIngredient(){return {peso:'',pesoUnidad:'',nombre:'',cantidad:'',unidad:'',asociada:''}}
 function recEmpty(){const d=Object.fromEntries(recKeys.map(([k])=>[k,'']));return {...d,version:'1',versionFormato:'1',rendimiento:'1',unidadRendimiento:'Porción',ingredientes:[recEmptyIngredient()],pasos:[''],estado:'Borrador',id:null,modificado:null}}
-function recCanLeave(){if(recMode==='edit'&&recDirty&&!confirm('Hay cambios de receta sin guardar. ¿Salir sin guardarlos?'))return false;recDirty=false;recPhoto='';recDraft=null;recMode='hub';return true}
-function recClear(){recMode='hub';recDraft=null;recPhoto='';recDirty=false;recList=[];recError='';recScale=''}
+function recCanLeave(){if((recMode==='edit'||recMode==='scan')&&recDirty&&!confirm('Hay cambios de receta sin guardar. ¿Salir sin guardarlos?'))return false;recDirty=false;recPhoto='';recSource='';recDraft=null;recMode='hub';return true}
+function recClear(){recMode='hub';recDraft=null;recPhoto='';recSource='';recDirty=false;recList=[];recError='';recScale=''}
 function recHub(){if(!recCanLeave())return;ciHub('Recetas','Estandarización de preparaciones y fichas técnicas.',
- '<div class="hub-actions">'+ciAction('Nueva receta','Crear ficha técnica','plus','recNew()')+ciAction('Recetario','Consultar recetas aprobadas','book',"recListing('Aprobada')")+ciAction('Borradores','Continuar fichas pendientes','clip',"recListing('Borrador')")+ciAction('Fichas técnicas','Consultar y generar PDF','doc',"recListing('PDF')")+'</div>','recipes')}
-function recNew(){recDraft=recEmpty();recPhoto='';recDirty=false;recMode='edit';recError='';recRender()}
-function recFillClub(){if(recDirty&&!confirm('¿Reemplazar los datos actuales de esta ficha?'))return;const d=recEmpty();Object.assign(d,{codigo:'CGP.ID. F.01',consecutivo:'Ent 004',version:'1',categoria:'Entrada',area:'Línea Caliente',nombre:'Club Finger (Plato)',rendimiento:'1',unidadRendimiento:'Porción',porcionCliente:'1 PORCIÓN',vidaUtil:'AL MOMENTO',tiempo:'12 MINUTOS',conservacion:'> 60 °C',elaborado:'Jefe de Cocina',revisado:'Costos / Gestora de Datos',aprobado:'Yeins De León – Chef Ejecutivo',ingredientes:[
- {peso:'1',pesoUnidad:'ud',nombre:'Filete de pollo',cantidad:'1',unidad:'Filete',asociada:''},
- {peso:'1',pesoUnidad:'ud',nombre:'Huevo de gallina',cantidad:'1',unidad:'Unidad',asociada:''},
- {peso:'80',pesoUnidad:'g',nombre:'Empanizador de pollo',cantidad:'',unidad:'',asociada:''},
- {peso:'45',pesoUnidad:'g',nombre:'Mostaza miel',cantidad:'',unidad:'',asociada:''},
- {peso:'',pesoUnidad:'',nombre:'Acompañamiento',cantidad:'1',unidad:'Porción',asociada:''}],
- pasos:['Cortar el filete de pollo en 6 tiras (fingers) de aprox. ¾” de ancho.','Batir el huevo en un bowl y pasar las tiras por el huevo.','Empanizar con el empanizador de pollo (80 g), presionando bien.','Freír a 350 °F de 5 a 6 minutos hasta dorar y alcanzar 165 °F (74 °C) internos.','Escurrir sobre papel absorbente.','Emplatar con la mostaza miel (45 g) en ramekin y el acompañamiento que marque el salonero.']});recDraft=d;recPhoto='';recDirty=true;recRender()}
+ '<div class="hub-actions">'+ciAction('Escanear receta','Digitalizar ficha técnica existente','doc','recScan()')+ciAction('Nueva receta','Registro manual opcional','plus','recNew()')+ciAction('Recetario','Consultar recetas registradas','book',"recListing('Aprobada')")+ciAction('Borradores','Continuar fichas pendientes','clip',"recListing('Borrador')")+ciAction('Fichas técnicas','Consultar y generar PDF','doc',"recListing('PDF')")+'</div>','recipes')}
+function recNew(){recDraft=recEmpty();recPhoto='';recSource='';recDirty=false;recMode='edit';recError='';recRender()}
+function recScan(){
+ if(!recCanLeave())return;recMode='scan';
+ ciHub('Escanear receta','Fotografía una ficha técnica completa, con buena luz y sin reflejos.',
+ '<button class="back" onclick="recHub()">← Recetas</button><div class="panel rec-panel"><h2>Ficha técnica original</h2><label>Tomar fotografía<input type="file" accept="image/*" capture="environment" id="recCamera"></label><label>Elegir imagen guardada<input type="file" accept="image/*" id="recGallery"></label><div id="recScanPreview"></div><div id="recFeedback" role="status"></div><button class="goldbtn" id="recProcess" disabled>Reconocer receta</button></div>','recipes');
+ async function select(e){
+   const f=e.target.files[0];if(!f)return;recSetBusy(true);recSource='';recDirty=false;
+   try{
+     if(f.size>25*1024*1024)throw new Error('La fotografía supera 25 MB.');
+     if(f.type==='image/jpeg'&&f.size<=1900000){recSource=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result));r.onerror=()=>no(new Error('No se pudo leer la fotografía.'));r.readAsDataURL(f)});}
+     else {const src=URL.createObjectURL(f);try{const img=new Image();img.src=src;await img.decode();const ratio=Math.min(1,2200/Math.max(img.width,img.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*ratio));canvas.height=Math.max(1,Math.round(img.height*ratio));const c=canvas.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,canvas.width,canvas.height);c.drawImage(img,0,0,canvas.width,canvas.height);recSource=canvas.toDataURL('image/jpeg',.9);if(recSource.length>2600000)recSource=canvas.toDataURL('image/jpeg',.75);}finally{URL.revokeObjectURL(src)}}
+     if(!recSource.startsWith('data:image/jpeg;base64,')||recSource.length>2600000)throw new Error('No se pudo preparar la fotografía. Prueba otra imagen.');
+     $('recScanPreview').innerHTML='<img class="rec-photo" alt="Ficha técnica" src="'+recSource+'">';recDirty=true;recMsg('Fotografía lista para reconocer.',false);
+   }catch(e){recSource='';recMsg(e.message,true)}finally{recSetBusy(false);$('recProcess').disabled=!recSource}
+ }
+ $('recCamera').onchange=select;$('recGallery').onchange=select;$('recProcess').onclick=recRecognize;
+}
+async function recRecognize(){
+ if(busy||!recSource)return;recSetBusy(true);recMsg('Reconociendo información de la ficha…',false);
+ try{const pin=await requirePin();const res=await serverCall('recetasEscanear',recSource,pin);if(!res||!res.datos)throw new Error('No se obtuvo información de la ficha.');
+  const d=recEmpty();recKeys.forEach(([k])=>d[k]=res.datos[k]??'');d.origen='Escaneo';d.textoOCR=res.texto||'';
+  d.ingredientes=res.datos.ingredientes?.length?res.datos.ingredientes:[recEmptyIngredient()];d.pasos=res.datos.pasos?.length?res.datos.pasos:[''];recDraft=d;recPhoto='';recMode='edit';recDirty=true;recError='';recRender();recMsg('Compara los campos con la ficha original antes de guardar.',false);
+ }catch(e){recMsg(e.message,true)}finally{recSetBusy(false)}
+}
+function recSourceMarkup(d){
+ const photo=recSource||d.fichaVista;
+ if(!photo)return '';
+ return '<div class="panel rec-panel"><h2>Ficha original</h2><details open><summary>Ver fotografía del documento</summary><img style="display:block;width:100%;max-width:900px;height:auto;margin:auto" alt="Ficha técnica original" src="'+esc(photo)+'"></details>'+(d.textoOCR?'<details><summary>Texto reconocido</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">'+esc(d.textoOCR)+'</pre></details>':'')+'</div>';
+}
 function recField([key,label,type],value,attrs){return '<label>'+esc(label)+'<input '+attrs+' type="'+(type||'text')+'" '+(type==='number'?'min="0" step="any"':'maxlength="200"')+' value="'+esc(value??'')+'"></label>'}
 function recGroup(title,keys){return '<div class="panel rec-panel"><h2>'+esc(title)+'</h2><div class="rec-grid">'+keys.map(k=>recField(k,recDraft[k[0]],'data-rec-key="'+k[0]+'"')).join('')+'</div></div>'}
 function recRender(){
  const d=recDraft,photo=recPhoto||d.fotoVista;
  const ingredients=d.ingredientes.map((i,n)=>'<div class="rec-item"><div class="rec-item-head"><b>Ingrediente '+(n+1)+'</b><button type="button" class="secondary" data-rec-remove="'+n+'">Quitar</button></div><div class="rec-ing-grid">'+recIngredientKeys.map(k=>recField(k,i[k[0]],'data-rec-ing="'+n+'" data-rec-field="'+k[0]+'"')).join('')+'</div></div>').join('');
  const steps=d.pasos.map((p,n)=>'<div class="rec-step"><label>Paso '+(n+1)+'<textarea maxlength="1000" data-rec-step="'+n+'" rows="3">'+esc(p)+'</textarea></label><button type="button" class="secondary" data-rec-step-remove="'+n+'">Quitar</button></div>').join('');
- ciHub(d.id?'Editar borrador':'Nueva receta','Ficha técnica de producto',
+ ciHub(d.id?'Editar borrador':d.origen==='Escaneo'?'Revisar ficha escaneada':'Nueva receta','Ficha técnica de producto',
  '<button type="button" class="back" onclick="recHub()">← Recetas</button>'+
- (!d.id?'<div class="panel"><button class="secondary" onclick="recFillClub()">Cargar ficha Club Finger</button></div>':'')+
+ recSourceMarkup(d)+
  recGroup('Control documental',recKeys.slice(0,8))+recGroup('Datos generales',recKeys.slice(8,15))+
  '<div class="panel rec-panel"><h2>Imagen del producto</h2><div id="recImage">'+(photo?'<img class="rec-photo" alt="Producto" src="'+esc(photo)+'">':'<p>Sin fotografía registrada.</p>')+'</div><label>Seleccionar fotografía<input type="file" id="recPhotoInput" accept="image/*"></label></div>'+
  '<div class="panel rec-panel"><h2>Datos de ingredientes</h2>'+ingredients+'<button class="secondary" type="button" id="recAddIng">+ Agregar ingrediente</button></div>'+
  '<div class="panel rec-panel"><h2>Instrucciones de preparación</h2>'+steps+'<button class="secondary" type="button" id="recAddStep">+ Agregar paso</button></div>'+
  recGroup('Control de aprobación',recKeys.slice(15))+
- '<div id="recFeedback" role="status" class="'+(recError?'message error':'')+'">'+esc(recError)+'</div><div class="panel rec-actions"><button class="secondary" onclick="recSave(false)">Guardar borrador</button><button class="goldbtn" onclick="recSave(true)">Aprobar receta</button></div>','recipes');
+ '<div id="recFeedback" role="status" class="'+(recError?'message error':'')+'">'+esc(recError)+'</div><div class="panel rec-actions"><button class="secondary" onclick="recSave(false)">Guardar borrador</button><button class="goldbtn" onclick="recSave(true)">' +(d.origen==='Escaneo'?'Guardar en recetario':'Aprobar receta')+ '</button></div>','recipes');
  const hub=$('ciHub');
  hub.querySelectorAll('[data-rec-key]').forEach(el=>el.oninput=()=>{d[el.dataset.recKey]=el.value;recDirty=true});
  hub.querySelectorAll('[data-rec-ing]').forEach(el=>el.oninput=()=>{d.ingredientes[Number(el.dataset.recIng)][el.dataset.recField]=el.value;recDirty=true});
@@ -711,12 +732,12 @@ function recMsg(msg,error){const el=$('recFeedback');if(el){el.className='messag
 function recSetBusy(value){busy=value;$('ciHub').querySelectorAll('button,input,textarea,select').forEach(el=>el.disabled=value)}
 async function recSave(approve){
  if(busy||!recDraft)return;if(!recDraft.nombre.trim()){recMsg('Escribe el nombre de la receta.',true);return}
- if(approve&&!confirm('¿Confirmas que esta ficha ha sido revisada y aprobada? Después de aprobarla no podrá sobrescribirse.'))return;
- const d=recDraft,datos=Object.fromEntries(recKeys.map(([k])=>[k,d[k]]));datos.ingredientes=d.ingredientes;datos.pasos=d.pasos;
+ if(approve&&!confirm(recDraft.origen==='Escaneo'?'¿Confirmas que revisaste los datos reconocidos comparándolos con el documento original?':'¿Confirmas que esta ficha ha sido revisada y aprobada?'))return;
+ const d=recDraft,datos=Object.fromEntries(recKeys.map(([k])=>[k,d[k]]));datos.ingredientes=d.ingredientes;datos.pasos=d.pasos;datos.origen=d.origen||'Manual';datos.textoOCR=d.textoOCR||'';
  recSetBusy(true);recMsg('Guardando…',false);
- try{const pin=await requirePin();const out=await serverCall('recetasGuardar',{id:d.id,modificado:d.modificado,datos,estado:approve?'Aprobada':'Borrador',foto:recPhoto},pin);
- out.fotoVista=recPhoto||d.fotoVista||'';recDraft=out;recPhoto='';recDirty=false;recError='';
- if(approve){recMode='view';recScale=String(out.rendimiento);recView('Receta aprobada correctamente.')}else{recRender();recMsg('Borrador guardado correctamente.',false)}
+ try{const pin=await requirePin();const out=await serverCall('recetasGuardar',{id:d.id,modificado:d.modificado,datos,estado:approve?(d.origen==='Escaneo'?'Importada':'Aprobada'):'Borrador',foto:recPhoto,fotoFicha:recSource},pin);
+ out.fotoVista=recPhoto||d.fotoVista||'';out.fichaVista=recSource||d.fichaVista||'';recDraft=out;recPhoto='';recSource='';recDirty=false;recError='';
+ if(approve){recMode='view';recScale=String(out.rendimiento);recView(d.origen==='Escaneo'?'Ficha digitalizada y guardada.':'Receta aprobada correctamente.')}else{recRender();recMsg('Borrador guardado correctamente.',false)}
  }catch(e){recMsg(e.message,true)}finally{recSetBusy(false)}
 }
 async function recListing(kind){
@@ -724,29 +745,29 @@ async function recListing(kind){
  const title=kind==='PDF'?'Fichas técnicas':kind==='Borrador'?'Borradores de recetas':'Recetario';
  ciHub(title,'Consulta las fichas registradas.','<button class="back" onclick="recHub()">← Recetas</button><div class="panel"><label>Buscar<input id="recSearch" placeholder="Nombre, categoría o consecutivo"></label><div id="recRows" aria-live="polite">Cargando…</div></div>','recipes');
  recSetBusy(true);
- try{const pin=await requirePin();recList=(await serverCall('recetasListar',pin)).filter(x=>x.estado===(kind==='Borrador'?'Borrador':'Aprobada'));
+ try{const pin=await requirePin();recList=(await serverCall('recetasListar',pin)).filter(x=>kind==='Borrador'?x.estado==='Borrador':['Aprobada','Importada'].includes(x.estado));
  const renderList=()=>{const q=$('recSearch').value.toLocaleLowerCase();const rows=recList.filter(x=>[x.nombre,x.categoria,x.consecutivo].join(' ').toLocaleLowerCase().includes(q));$('recRows').innerHTML=rows.length?rows.map(x=>'<button class="card" type="button" data-rec-id="'+esc(x.id)+'"><strong>'+esc(x.nombre)+'</strong><small>'+esc([x.consecutivo,x.categoria,'Versión '+x.version,x.estado].join(' · '))+'</small></button>').join(''):'No hay recetas para mostrar.';$('recRows').querySelectorAll('[data-rec-id]').forEach(el=>el.onclick=()=>recOpen(el.dataset.recId))};
  $('recSearch').oninput=renderList;renderList();
  }catch(e){$('recRows').textContent=e.message}finally{recSetBusy(false)}
 }
 async function recOpen(id){
  if(busy)return;recSetBusy(true);
- try{const pin=await requirePin();recDraft=await serverCall('recetasCargar',id,pin);recPhoto='';recDirty=false;recError='';if(recDraft.estado==='Borrador'){recMode='edit';recRender()}else{recMode='view';recScale=String(recDraft.rendimiento);recView()}}
+ try{const pin=await requirePin();recDraft=await serverCall('recetasCargar',id,pin);recPhoto='';recSource='';recDirty=false;recError='';if(recDraft.estado==='Borrador'){recMode='edit';recRender()}else{recMode='view';recScale=String(recDraft.rendimiento);recView()}}
  catch(e){alert(e.message)}finally{recSetBusy(false)}
 }
 function recView(message=''){
  const d=recDraft;
  const fields=recKeys.map(([k,l])=>'<div class="rowline"><span>'+esc(l)+'</span><b>'+esc(d[k]||'—')+'</b></div>').join('');
  ciHub(esc(d.nombre),esc(d.consecutivo+' · Versión '+d.version+' · '+d.estado),
- '<button class="back" onclick="recHub()">← Recetas</button><div class="panel rec-panel">'+(d.fotoVista?'<img class="rec-photo" alt="Producto" src="'+esc(d.fotoVista)+'">':'')+'<h2>Datos de ficha técnica</h2>'+fields+'</div>'+
+ '<button class="back" onclick="recHub()">← Recetas</button>'+recSourceMarkup(d)+'<div class="panel rec-panel">'+(d.fotoVista?'<img class="rec-photo" alt="Producto" src="'+esc(d.fotoVista)+'">':'')+'<h2>Datos de ficha técnica</h2>'+fields+'</div>'+
  '<div class="panel rec-panel"><h2>Escalado de ingredientes</h2><label>Rendimiento deseado ('+esc(d.unidadRendimiento)+')<input id="recScale" type="number" min="0.01" step="any" value="'+esc(recScale)+'"></label><div id="recScaleRows"></div></div>'+
  '<div class="panel rec-panel"><h2>Instrucciones de preparación</h2><ol class="rec-steps">'+d.pasos.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ol></div><div id="recFeedback" role="status">'+esc(message)+'</div><div class="panel rec-actions"><button class="goldbtn" onclick="recPDF()">Generar / abrir PDF</button></div>','recipes');
  $('recScale').oninput=()=>{recScale=$('recScale').value;recScaleRender()};recScaleRender();
 }
-function recScaleRender(){const d=recDraft,factor=Number(recScale)/Number(d.rendimiento),el=$('recScaleRows');
+function recScaleRender(){const d=recDraft,base=Number(d.rendimiento),factor=base>0?Number(recScale)/base:1,el=$('recScaleRows');
  if(!Number.isFinite(factor)||factor<=0){el.textContent='Introduce un rendimiento mayor que cero.';return}
  const fmt=(n,u)=>n===''||n==null?'—':(Number(n)*factor).toLocaleString('es-PA',{maximumFractionDigits:3})+' '+esc(u||'');
- el.innerHTML='<div class="rec-table-wrap"><table class="rec-table"><thead><tr><th>Ingrediente</th><th>Peso</th><th>Cantidad aprox.</th><th>Ficha asociada</th></tr></thead><tbody>'+d.ingredientes.map(i=>'<tr><td>'+esc(i.nombre)+'</td><td>'+fmt(i.peso,i.pesoUnidad)+'</td><td>'+fmt(i.cantidad,i.unidad)+'</td><td>'+esc(i.asociada||'—')+'</td></tr>').join('')+'</tbody></table></div><small>Las cantidades se escalan proporcionalmente; los tiempos y temperaturas permanecen como en la ficha original.</small>'}
+ el.innerHTML='<div class="rec-table-wrap"><table class="rec-table"><thead><tr><th>Ingrediente</th><th>Peso</th><th>Cantidad aprox.</th><th>Ficha asociada</th></tr></thead><tbody>'+d.ingredientes.map(i=>'<tr><td>'+esc(i.nombre)+'</td><td>'+fmt(i.peso,i.pesoUnidad)+'</td><td>'+fmt(i.cantidad,i.unidad)+'</td><td>'+esc(i.asociada||'—')+'</td></tr>').join('')+'</tbody></table></div><small>'+(base>0?'Las cantidades se escalan proporcionalmente; los tiempos y temperaturas permanecen como en la ficha original.':'Rendimiento no registrado; se muestran las cantidades originales sin escalado.')+'</small>'}
 async function recPDF(){if(busy||!recDraft)return;recSetBusy(true);recMsg('Generando ficha técnica…',false);
  try{const pin=await requirePin();const r=await serverCall('recetasPDF',recDraft.id,pin);if(!/^https:\/\/drive\.google\.com\//.test(r.url))throw new Error('Enlace de PDF inválido.');recMsg('Ficha disponible en Drive.',false);const a=document.createElement('a');a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Abrir PDF';a.style.display='block';$('recFeedback').appendChild(a)}
  catch(e){recMsg(e.message,true)}finally{recSetBusy(false)}}
