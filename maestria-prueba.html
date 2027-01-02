@@ -170,6 +170,9 @@ body{background:radial-gradient(ellipse at 75% 0%,#0a3b2c 0%,#031c15 42%,#031b14
 <style>
 .rec-reading{max-width:900px;margin:16px auto;padding:clamp(18px,4vw,38px);line-height:1.65}.rec-reading-heading{font-size:1.15rem;color:#eac477;padding:10px 0 6px;border-bottom:1px solid #426756;margin:22px 0 10px}.rec-reading-block{margin:10px 0 16px;line-height:1.7}.rec-line{white-space:pre-wrap;overflow-wrap:anywhere;font-size:1.05rem}.rec-scan-actions{display:flex;gap:16px;flex-wrap:wrap}.rec-upload{flex:1;min-width:200px;padding:18px;border:1px solid #bfa45b;border-radius:12px;color:#efd89e!important}.rec-upload input{margin-top:12px}.rec-actions{max-width:900px;margin-inline:auto}
 </style>
+<style>
+.rec-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0 24px}.rec-fact{display:flex;flex-direction:column;gap:4px;background:#0d392e;border:1px solid #426756;border-radius:11px;padding:12px;min-width:0;overflow-wrap:anywhere}.rec-fact span{color:#b6cfc1;font-size:.85rem}.rec-fact strong{font-size:1.03rem;color:#f5f4e8;line-height:1.35}.rec-structured-table{width:100%;border-collapse:collapse;text-align:left;line-height:1.5}.rec-structured-table th{color:#efd89e;font-size:.86rem;background:#103b30;white-space:normal}.rec-structured-table th,.rec-structured-table td{padding:12px 10px;border-bottom:1px solid #426756;vertical-align:top}.rec-structured-table tbody tr:nth-child(even){background:#0e3027}.rec-structured-table td:first-child{font-weight:600}.rec-step-list{padding:0;list-style:none;display:grid;gap:12px;margin:14px 0 24px}.rec-step-list li{display:flex;align-items:flex-start;gap:13px;padding:12px;background:#10372c;border-radius:10px;border:1px solid #2c5345}.rec-step-index{flex:0 0 28px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;color:#1c1a11;background:#eac477;font-weight:700;line-height:1}.rec-detail{border-top:1px solid #426756;padding:13px 0;color:#c5d6cb}.rec-detail summary{cursor:pointer;color:#eac477;font-size:.94rem}.rec-raw{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font-size:.88rem;padding:12px 0}.rec-review-note{max-width:900px;margin:12px auto;color:#d8c796;font-size:.9rem}.rec-reading section{margin-bottom:20px}@media(max-width:680px){.rec-facts{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.rec-fact{padding:9px}.rec-structured-table th,.rec-structured-table td{padding:9px 7px;font-size:.88rem}.rec-step-list li{padding:10px;gap:10px}.rec-reading{padding:15px}.rec-step-index{width:24px;height:24px;flex-basis:24px}}
+</style>
 </head>
 <body>
 <div class="scrim" onclick="toggleMenu(false)"></div>
@@ -696,7 +699,126 @@ async function recSelect(e){
  if(recSource)await recRecognize();
 }
 function recFold(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
+// Organiza texto OCR de la ficha en modo lectura, sin alterar lo reconocido.
+function recLines(text){return String(text||'').replace(/\r\n?|[\u000b\u000c\u2028\u2029]/g,'\n').split('\n').map(s=>s.trim()).filter(Boolean)}
+function recFindSection(lines,pattern,start=0){return lines.findIndex((s,i)=>i>=start&&pattern.test(recFold(s)))}
+const recDateValue=s=>/^(?:\d{1,2}[\/. -]\d{1,2}[\/. -]\d{2,4}|\d{4}-\d{2}-\d{2})$/.test(s);
+const recQtyValue=s=>/^\d+(?:[.,]\d+)?(?:\s+.*)?$/.test(s);
+function recFieldLabel(line,fields){
+ const fold=recFold(line);
+ for(const f of fields){const m=f.re.exec(fold);if(m)return {field:f,value:line.slice(m[0].length).replace(/^\s*[:|]\s*/,'').trim()}}
+ return null;
+}
+function recExtractFields(lines,fields){
+ const result={},queue=[],extra=[];
+ const valid=(f,s)=>s&&(!f.test||f.test(s));
+ const assign=(f,v)=>{if(f.key==='version'&&result.version&&!result.versionReceta)result.versionReceta=v;else if(!result[f.key])result[f.key]=v;else if(result[f.key]!==v)extra.push(v);};
+ const labelPattern=/(?:codigo|categoria|version|fecha de aprobacion|consecutivo|utilizada en|aprobada el|nombre de la receta|rendimiento de la receta|porcion para el cliente|vida util|tiempo de coccion\s*\/?\s*prep(?:aracion)?|conservacion|elaborado por|revisado por|aprobado por)\s*:/ig;
+ const fragments=lines.flatMap(line=>{const hits=[...recFold(line).matchAll(labelPattern)];if(hits.length<=1)return [line];const positions=hits.map(x=>x.index);if(positions[0]>0)positions.unshift(0);return positions.map((start,i)=>line.slice(start,positions[i+1]??line.length).trim()).filter(Boolean)});
+ for(const line of fragments){
+   const clean=line.replace(/\bIMAGEN DEL PRODUCTO\b/ig,'').trim();if(!clean||/^(?:elija un elemento\.?|ficha tecnica de producto|datos generales|imagen del producto)$/i.test(recFold(clean)))continue;
+   const label=recFieldLabel(clean,fields);
+   if(label){if(label.value&&valid(label.field,label.value)){assign(label.field,label.value);}else{queue.push(label.field);if(label.value)extra.push(label.value);}continue;}
+   const i=queue.findIndex(f=>valid(f,clean));if(i>=0){const f=queue[i];queue.splice(0,i+1);assign(f,clean);}else extra.push(clean);
+ }
+ return {result,extra};
+}
+function recParseOCR(text){
+ const lines=recLines(text),g=recFindSection(lines,/^datos generales$/),i=recFindSection(lines,/^(?:datos de ingredientes|ingredientes)$/),p=recFindSection(lines,/^(?:instrucciones de preparacion|preparacion|procedimiento|modo de preparacion)$/);
+ // Este formato se aplica únicamente a fichas con secciones reconocibles.
+ if(g<0||i<=g||p<=i)return null;
+ const general=[
+  {key:'nombre',re:/^nombre de la receta\b\s*:?\s*/,test:s=>!recQtyValue(s)},
+  {key:'rendimiento',re:/^rendimiento de la receta\b\s*:?\s*/,test:recQtyValue},
+  {key:'porcion',re:/^porcion para el cliente\b\s*:?\s*/,test:recQtyValue},
+  {key:'vida',re:/^vida util\b\s*:?\s*/},
+  {key:'tiempo',re:/^tiempo de coccion\s*\/?\s*(?:prep(?:aracion)?)?\s*:?\s*/},
+  {key:'conservacion',re:/^conservacion\b\s*:?\s*/}
+ ];
+ const control=[
+  {key:'codigo',re:/^codigo\b\s*:?\s*/},
+  {key:'categoria',re:/^categoria\b\s*:?\s*/,test:s=>!recQtyValue(s)},
+  {key:'version',re:/^version\b\s*:?\s*/,test:s=>/^\d+(?:[.,]\d+)*$/.test(s)},
+  {key:'fechaFormato',re:/^fecha de aprobacion\b\s*:?\s*/,test:recDateValue},
+  {key:'consecutivo',re:/^consecutivo\b\s*:?\s*/,test:s=>/\d/.test(s)&&!recDateValue(s)},
+  {key:'area',re:/^utilizada en\b\s*:?\s*/,test:s=>!recQtyValue(s)},
+  {key:'fechaReceta',re:/^aprobada el\b\s*:?\s*/,test:recDateValue}
+ ];
+ const meta=recExtractFields(lines.slice(0,g),control),data=recExtractFields(lines.slice(g+1,i),general);
+ const footerIndex=lines.findIndex((s,k)=>k>p&&/^(?:elaborado por|revisado por|aprobado por)\s*:/i.test(recFold(s)));
+ const footer=recExtractFields(footerIndex<0?[]:lines.slice(footerIndex),[
+  {key:'elaborado',re:/^elaborado por\b\s*:?\s*/},{key:'revisado',re:/^revisado por\b\s*:?\s*/},{key:'aprobado',re:/^aprobado por\b\s*:?\s*/}]);
+ let rawIngredients=lines.slice(i+1,p);
+ const firstNo=rawIngredients.findIndex(s=>/^no\.?$/i.test(s));
+ let numberHints=[];
+ if(firstNo>=0){numberHints=rawIngredients.slice(firstNo+1).filter(s=>/^\d+[.)]$/.test(s));rawIngredients=rawIngredients.slice(0,firstNo)}
+ const ingredients=recParseIngredients(rawIngredients);
+ const steps=recParseSteps(lines.slice(p+1,footerIndex<0?lines.length:footerIndex),numberHints);
+ return {meta:meta.result,data:data.result,footer:footer.result,extra:[...meta.extra,...data.extra,...footer.extra],ingredients:ingredients.rows,ingredientRest:ingredients.rest,steps:steps.rows,stepsRest:steps.rest,numberMismatch:steps.mismatch};
+}
+function recParseIngredients(lines){
+ const tokens=lines.map(s=>s.trim());while(tokens.length&&/^(?:peso|ingrediente|cantidad aproximada|cantidad|aproximada|unidad|ficha tecnica asociada|ficha tecnica|asociada)$/i.test(recFold(tokens[0])))tokens.shift();
+ const qty=s=>/^(?:\d+(?:[.,]\d+)?|\d+\s*\/\s*\d+|[½¼¾⅓⅔⅛])$/.test(s||'');
+ const dash=s=>/^[-—–\s]+$/.test(s||'');
+ const units='kg|g|gr|gramos?|mg|ml|l|lt|litros?|lb|libras?|oz|onzas?|ud|uds|unid|unidad(?:es)?|pz|pieza(?:s)?|taza(?:s)?|cda|cdta|cucharad(?:a|ita)s?';
+ const unit=s=>new RegExp('^(?:'+units+')$','i').test(s||'');
+ const approxUnit=s=>unit(s)||/^(?:filetes?|porcion(?:es)?|rebanadas?|dientes?|ramas?|hojas?|latas?|paquetes?|botellas?|manojos?)$/i.test(recFold(s));
+ const isName=s=>!!s&&!qty(s)&&!unit(s)&&!dash(s)&&/[a-záéíóúñ]/i.test(s);
+ const rows=[],rest=[];
+ // Si OCR devuelve una línea por fila, no se fuerza el formato de líneas separadas.
+ const inline=new RegExp('^(\\d+(?:[.,]\\d+)?|[-—–]+)\\s+('+units+'|[-—–]+)\\s+(.+)$','i');
+ const tail=/^(.*?)\s+(\d+(?:[.,]\d+)?)\s+([a-záéíóúñ]+)(?:\s+(.+))?$/i;
+ const push=(nombre,peso,unidad,cantidad,unidadAprox,asociada)=>rows.push({nombre,peso,unidad,cantidad,unidadAprox,asociada:asociada||''});
+ let k=0;
+ while(k<tokens.length){
+   const s=tokens[k];if(dash(s)){k++;continue}
+   const m=s.match(inline);
+   if(m){const a=m[3].match(tail);if(a&&approxUnit(a[3]))push(a[1],dash(m[1])?'':m[1],dash(m[2])?'':m[2],a[2],a[3],a[4]);else push(m[3],dash(m[1])?'':m[1],dash(m[2])?'':m[2],'','');k++;continue;}
+   let peso='',unidad='',nombre='';
+   if(qty(s)&&unit(tokens[k+1])&&isName(tokens[k+2])){peso=s;unidad=tokens[k+1];nombre=tokens[k+2];k+=3;}
+   else if(isName(s)){nombre=s;k++;}
+   else{rest.push(s);k++;continue;}
+   let n='',u='';
+   if(qty(tokens[k])&&approxUnit(tokens[k+1])){
+     // Una unidad de peso seguida de otro nombre inicia una fila nueva.
+     if(!(unit(tokens[k+1])&&isName(tokens[k+2]))){n=tokens[k];u=tokens[k+1];k+=2}
+   }
+   push(nombre,peso,unidad,n,u);
+ }
+ return {rows,rest};
+}
+function recParseSteps(lines,hints){
+ const rows=[],rest=[];const items=lines.filter(s=>!/^(?:descripcion|no\.?)$/i.test(recFold(s)));
+ const numbered=items.some(s=>/^\d{1,2}[.)]\s*\S/.test(s));
+ if(numbered){
+  for(const line of items){const m=line.match(/^(\d{1,2})[.)]\s*(.+)$/);if(m)rows.push({n:m[1],text:m[2]});else if(rows.length)rows[rows.length-1].text+=' '+line;else rest.push(line)}
+ }else{
+  for(const line of items){if(/^\d+[.)]$/.test(line))rest.push(line);else rows.push({n:String(rows.length+1),text:line})}
+ }
+ return {rows,rest,mismatch:hints.length>0&&hints.length!==rows.length};
+}
+function recReadStructured(text,structured){
+ const d=structured.data,m=structured.meta,f=structured.footer;
+ const facts=[
+ ['Categoría',m.categoria],['Área',m.area],['Rendimiento',d.rendimiento],['Porción para el cliente',d.porcion],['Vida útil',d.vida],['Preparación / cocción',d.tiempo],['Conservación',d.conservacion]
+ ].filter(x=>x[1]);
+ const control=[['Código',m.codigo],['Consecutivo',m.consecutivo],['Versión del formato',m.version],['Versión de la receta',m.versionReceta],['Fecha aprobación del formato',m.fechaFormato],['Fecha aprobación de la receta',m.fechaReceta],['Elaborado por',f.elaborado],['Revisado por',f.revisado],['Aprobado en el documento original por',f.aprobado]].filter(x=>x[1]);
+ const cards=xs=>'<div class="rec-facts">'+xs.map(([label,value])=>'<div class="rec-fact"><span>'+recEsc(label)+'</span><strong>'+recEsc(value)+'</strong></div>').join('')+'</div>';
+ const rows=structured.ingredients;
+ const hasApprox=rows.some(r=>r.cantidad||r.unidadAprox),hasAssoc=rows.some(r=>r.asociada);
+ const table=rows.length?'<div class="rec-table-wrap"><table class="rec-structured-table"><thead><tr><th>Ingrediente</th><th>Peso / unidad</th>'+(hasApprox?'<th>Cantidad aprox.</th>':'')+(hasAssoc?'<th>Ficha asociada</th>':'')+'</tr></thead><tbody>'+rows.map(r=>'<tr><td>'+recEsc(r.nombre)+'</td><td>'+recEsc([r.peso,r.unidad].filter(Boolean).join(' ')||'—')+'</td>'+(hasApprox?'<td>'+recEsc([r.cantidad,r.unidadAprox].filter(Boolean).join(' ')||'—')+'</td>':'')+(hasAssoc?'<td>'+recEsc(r.asociada||'—')+'</td>':'')+'</tr>').join('')+'</tbody></table></div>':'<p>No se pudieron organizar las filas. Consulta el texto reconocido debajo.</p>';
+ const steps=structured.steps.length?'<ol class="rec-step-list">'+structured.steps.map(s=>'<li><span class="rec-step-index">'+recEsc(s.n)+'</span><div>'+recEsc(s.text)+'</div></li>').join('')+'</ol>':'<p>No se pudieron organizar las instrucciones.</p>';
+ const extras=[...structured.extra,...structured.ingredientRest,...structured.stepsRest];
+ return (facts.length?'<section><h2 class="rec-reading-heading">Datos generales</h2>'+cards(facts)+'</section>':'')+
+ '<section><h2 class="rec-reading-heading">Ingredientes</h2>'+table+'</section>'+
+ '<section><h2 class="rec-reading-heading">Preparación</h2>'+steps+(structured.numberMismatch?'<p class="rec-review-note">La cantidad de instrucciones detectadas difiere de la numeración original. Revisa el texto.</p>':'')+'</section>'+
+ (control.length?'<details class="rec-detail"><summary>Datos de la ficha original</summary>'+cards(control)+'</details>':'')+
+ (extras.length?'<details class="rec-detail"><summary>Texto no asociado</summary><div class="rec-raw">'+recEsc(extras.join('\n'))+'</div></details>':'')+
+ '<details class="rec-detail"><summary>Texto reconocido completo</summary><div class="rec-raw">'+recEsc(text)+'</div></details>';
+}
+
 function recTitle(text,datos){
+ const parsed=recParseOCR(text);if(parsed?.data?.nombre)return parsed.data.nombre.slice(0,200);
  const direct=String(datos?.nombre||'').trim();if(direct)return direct;
  const lines=String(text).split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
  for(let i=0;i<lines.length;i++){
@@ -735,8 +857,9 @@ function recTextMarkup(text){
 }
 function recReading(message=''){
  const d=recDraft, pending=recMode==='preview';
- const body=d.textoReceta||d.textoOCR||recLegacyText(d);
- ciHub(recEsc(d.nombre),'',recBack()+'<article class="panel rec-reading">'+recTextMarkup(body)+'</article>'+
+ const body=d.textoReceta||d.textoOCR||recLegacyText(d);const structured=recParseOCR(body);
+ const title=d.nombre.startsWith('Receta escaneada ·')&&structured?.data?.nombre?structured.data.nombre:d.nombre;
+ ciHub(recEsc(title),'',recBack()+'<article class="panel rec-reading">'+(structured?recReadStructured(body,structured):recTextMarkup(body))+'</article>'+(pending&&d.origen==='Escaneo'?'<p class="rec-review-note">Verifica especialmente las fracciones, cantidades y temperaturas reconocidas.</p>':'')+
  '<div id="recFeedback" role="status">'+recEsc(message)+'</div>'+
  '<div class="rec-actions panel">'+(pending?'<button class="secondary" onclick="recEditText()">Corregir texto</button><button class="goldbtn" onclick="recSave()">Guardar receta</button>':'<button class="goldbtn" onclick="recPDF()">Abrir ficha PDF</button>')+'</div>','recipes');
 }
