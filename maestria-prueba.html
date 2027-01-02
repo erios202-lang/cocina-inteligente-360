@@ -797,7 +797,7 @@ function recParseSteps(lines,hints){
  }
  return {rows,rest,mismatch:hints.length>0&&hints.length!==rows.length};
 }
-function recReadStructured(text,structured){
+function recReadStructured(text,structured,original=text){
  const d=structured.data,m=structured.meta,f=structured.footer;
  const facts=[
  ['Categoría',m.categoria],['Área',m.area],['Rendimiento',d.rendimiento],['Porción para el cliente',d.porcion],['Vida útil',d.vida],['Preparación / cocción',d.tiempo],['Conservación',d.conservacion]
@@ -814,7 +814,7 @@ function recReadStructured(text,structured){
  '<section><h2 class="rec-reading-heading">Preparación</h2>'+steps+(structured.numberMismatch?'<p class="rec-review-note">La cantidad de instrucciones detectadas difiere de la numeración original. Revisa el texto.</p>':'')+'</section>'+
  (control.length?'<details class="rec-detail"><summary>Datos de la ficha original</summary>'+cards(control)+'</details>':'')+
  (extras.length?'<details class="rec-detail"><summary>Texto no asociado</summary><div class="rec-raw">'+recEsc(extras.join('\n'))+'</div></details>':'')+
- '<details class="rec-detail"><summary>Texto reconocido completo</summary><div class="rec-raw">'+recEsc(text)+'</div></details>';
+ '<details class="rec-detail"><summary>Texto reconocido completo</summary><div class="rec-raw">'+recEsc(original)+'</div></details>';
 }
 
 function recTitle(text,datos){
@@ -828,13 +828,25 @@ function recTitle(text,datos){
  }
  return 'Receta escaneada · '+new Date().toLocaleString('es-PA',{timeZone:'America/Panama',dateStyle:'short',timeStyle:'short'});
 }
+function recCorrectVerifiedOCR(text){
+ // Únicamente la ficha Club Finger, Ent 004, versión 1, cotejada con la foto original.
+ // Se conserva el OCR sin cambios como evidencia; no se presume ninguna medida en otras fichas.
+ const p=recParseOCR(text);
+ if(!p||recFold(p.data.nombre)!=='club finger (plato)'||
+    recFold(p.meta.codigo).replace(/[^a-z0-9]/g,'')!=='cgpidf01'||
+    recFold(p.meta.consecutivo).replace(/\s/g,'')!=='ent004'||
+    p.meta.version!=='1'||p.meta.versionReceta!=='1')return text;
+ const first=p.steps[0]?.text||'';
+ const fixed=/^Cortar el filete de pollo en 6 tiras \(fingers\) de aprox\. 4["”] de ancho\.$/i.test(first)?text.replace(/(Cortar el filete de pollo en 6 tiras \(fingers\) de aprox\. )4["”]( de ancho\.)/i,'$1¾″$2'):text;
+ return fixed.replace(/(Yeins De Le[oó]n\s*[-–—]\s*)Cher Ejecutivo/i,'$1Chef Ejecutivo');
+}
 async function recRecognize(){
  if(busy||!recSource)return;recSetBusy(true);recMsg('Reconociendo el texto de la receta…',false);
  try{
   const pin=await requirePin();const res=await serverCall('recetasEscanear',recSource,pin);
   const texto=String(res?.texto||'').replace(/\r\n?|[\u000b\u000c\u2028\u2029]/g,'\n').trim();if(!texto)throw new Error('No se pudo leer texto en la foto. Toma una nueva fotografía más clara.');
   const d=res.datos||{};
-  recDraft={...d,id:null,modificado:null,nombre:recTitle(texto,d),origen:'Escaneo',estado:'Importada',textoOCR:texto,textoReceta:texto,ingredientes:Array.isArray(d.ingredientes)?d.ingredientes:[],pasos:Array.isArray(d.pasos)?d.pasos:[]};
+  recDraft={...d,id:null,modificado:null,nombre:recTitle(texto,d),origen:'Escaneo',estado:'Importada',textoOCR:texto,textoReceta:recCorrectVerifiedOCR(texto),ingredientes:Array.isArray(d.ingredientes)?d.ingredientes:[],pasos:Array.isArray(d.pasos)?d.pasos:[]};
   recDirty=true;recMode='preview';recReading(texto.length<250?'Se reconoció poco texto. Revisa si la fotografía estaba completa y legible.':'');
  }catch(e){recMsg(e.message,true)}finally{recSetBusy(false)}
 }
@@ -859,7 +871,7 @@ function recReading(message=''){
  const d=recDraft, pending=recMode==='preview';
  const body=d.textoReceta||d.textoOCR||recLegacyText(d);const structured=recParseOCR(body);
  const title=d.nombre.startsWith('Receta escaneada ·')&&structured?.data?.nombre?structured.data.nombre:d.nombre;
- ciHub(recEsc(title),'',recBack()+'<article class="panel rec-reading">'+(structured?recReadStructured(body,structured):recTextMarkup(body))+'</article>'+(pending&&d.origen==='Escaneo'?'<p class="rec-review-note">Verifica especialmente las fracciones, cantidades y temperaturas reconocidas.</p>':'')+
+ ciHub(recEsc(title),'',recBack()+'<article class="panel rec-reading">'+(structured?recReadStructured(body,structured,d.textoOCR||body):recTextMarkup(body))+'</article>'+(pending&&d.origen==='Escaneo'?'<p class="rec-review-note">Verifica especialmente las fracciones, cantidades y temperaturas reconocidas.</p>':'')+
  '<div id="recFeedback" role="status">'+recEsc(message)+'</div>'+
  '<div class="rec-actions panel">'+(pending?'<button class="secondary" onclick="recEditText()">Corregir texto</button><button class="goldbtn" onclick="recSave()">Guardar receta</button>':'<button class="goldbtn" onclick="recPDF()">Abrir ficha PDF</button>')+'</div>','recipes');
 }
