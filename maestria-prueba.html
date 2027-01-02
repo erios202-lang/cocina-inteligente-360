@@ -167,6 +167,9 @@ body{background:radial-gradient(ellipse at 75% 0%,#0a3b2c 0%,#031c15 42%,#031b14
 <style>
 .rec-grid,.rec-ing-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.rec-panel{margin:14px 0}.rec-panel label{display:block;font-size:.9rem;color:#d7e6dc;font-weight:600;min-width:0}.rec-panel input,.rec-panel textarea,#recSearch{display:block;width:100%;margin-top:6px;padding:12px;color:#f7fbf8;background:#09251e;border:1px solid #476b5d;border-radius:9px;font:inherit}.rec-panel input:focus,.rec-panel textarea:focus{outline:2px solid #eac477}.rec-item,.rec-step{padding:14px;margin:12px 0;border:1px solid #426756;border-radius:12px}.rec-item-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.rec-step button{margin-top:8px}.rec-photo{display:block;width:min(100%,520px);max-height:300px;object-fit:contain;border-radius:12px;margin:8px auto 16px}.rec-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px}.rec-table-wrap{overflow-x:auto;margin:14px 0}.rec-table{width:100%;border-collapse:collapse;text-align:left}.rec-table th,.rec-table td{padding:10px;border-bottom:1px solid #426756;min-width:9ch}.rec-table th{color:#edcc80}.rec-steps{padding-left:24px}.rec-steps li{margin-bottom:12px}.rec-panel .rowline{gap:16px;overflow-wrap:anywhere}.rec-panel .rowline b{text-align:right}@media(max-width:640px){.rec-grid,.rec-ing-grid{grid-template-columns:1fr}.rec-actions>button{width:100%}.rec-table th,.rec-table td{padding:8px}.rec-panel .rowline{align-items:flex-start}}
 </style>
+<style>
+.rec-reading{max-width:900px;margin:16px auto;padding:clamp(18px,4vw,38px);line-height:1.65}.rec-reading-heading{font-size:1.15rem;color:#eac477;padding:10px 0 6px;border-bottom:1px solid #426756;margin:22px 0 10px}.rec-reading-block{margin:10px 0 16px;line-height:1.7}.rec-line{white-space:pre-wrap;overflow-wrap:anywhere;font-size:1.05rem}.rec-scan-actions{display:flex;gap:16px;flex-wrap:wrap}.rec-upload{flex:1;min-width:200px;padding:18px;border:1px solid #bfa45b;border-radius:12px;color:#efd89e!important}.rec-upload input{margin-top:12px}.rec-actions{max-width:900px;margin-inline:auto}
+</style>
 </head>
 <body>
 <div class="scrim" onclick="toggleMenu(false)"></div>
@@ -664,113 +667,116 @@ function showNotices(){
  ciDialog.showModal();
 }
 function eNotice(v){return esc(v)}
-// Recetas MAESTRÍA — utiliza la sesión privada de la aplicación.
-let recMode='hub',recDraft=null,recPhoto='',recSource='',recDirty=false,recList=[],recScale='',recError='';
-const recKeys=[['codigo','Código del formato'],['versionFormato','Versión del formato'],['fechaAprobacionFormato','Fecha aprobación formato','date'],['consecutivo','Consecutivo'],['version','Versión'],['categoria','Categoría'],['area','Utilizada en'],['fechaAprobacion','Fecha de aprobación','date'],['nombre','Nombre de la receta'],['rendimiento','Rendimiento (cantidad)','number'],['unidadRendimiento','Unidad de rendimiento'],['porcionCliente','Porción para el cliente'],['vidaUtil','Vida útil'],['tiempo','Tiempo de cocción / preparación'],['conservacion','Conservación'],['elaborado','Elaborado por'],['revisado','Revisado por'],['aprobado','Aprobado por']];
-const recIngredientKeys=[['peso','Peso','number'],['pesoUnidad','Unidad peso'],['nombre','Ingrediente'],['cantidad','Cantidad aproximada','number'],['unidad','Unidad'],['asociada','Ficha técnica asociada']];
-function recEmptyIngredient(){return {peso:'',pesoUnidad:'',nombre:'',cantidad:'',unidad:'',asociada:''}}
-function recEmpty(){const d=Object.fromEntries(recKeys.map(([k])=>[k,'']));return {...d,version:'1',versionFormato:'1',rendimiento:'1',unidadRendimiento:'Porción',ingredientes:[recEmptyIngredient()],pasos:[''],estado:'Borrador',id:null,modificado:null}}
-function recCanLeave(){if((recMode==='edit'||recMode==='scan')&&recDirty&&!confirm('Hay cambios de receta sin guardar. ¿Salir sin guardarlos?'))return false;recDirty=false;recPhoto='';recSource='';recDraft=null;recMode='hub';return true}
-function recClear(){recMode='hub';recDraft=null;recPhoto='';recSource='';recDirty=false;recList=[];recError='';recScale=''}
-function recHub(){if(!recCanLeave())return;ciHub('Recetas','Estandarización de preparaciones y fichas técnicas.',
- '<div class="hub-actions">'+ciAction('Escanear receta','Digitalizar ficha técnica existente','doc','recScan()')+ciAction('Nueva receta','Registro manual opcional','plus','recNew()')+ciAction('Recetario','Consultar recetas registradas','book',"recListing('Aprobada')")+ciAction('Borradores','Continuar fichas pendientes','clip',"recListing('Borrador')")+ciAction('Fichas técnicas','Consultar y generar PDF','doc',"recListing('PDF')")+'</div>','recipes')}
-function recNew(){recDraft=recEmpty();recPhoto='';recSource='';recDirty=false;recMode='edit';recError='';recRender()}
+// Recetas MAESTRÍA: lectura directa del texto digitalizado y registro manual opcional.
+let recMode='hub',recDraft=null,recSource='',recDirty=false,recList=[];
+const recEsc=s=>esc(s??'');
+function recCanLeave(){if(recDirty&&!confirm('La receta todavía no se ha guardado. ¿Salir?'))return false;recClear();return true}
+function recClear(){recMode='hub';recDraft=null;recSource='';recDirty=false;recList=[]}
+function recHub(){if(!recCanLeave())return;
+ ciHub('Recetas','Consulta las fichas técnicas de cocina.',
+ '<div class="hub-actions">'+ciAction('Escanear receta','Digitalizar una ficha existente','doc','recScan()')+ciAction('Recetario','Consultar recetas guardadas','book','recListing()')+ciAction('Nueva receta','Registro manual opcional','plus','recNew()')+'</div>','recipes');
+}
+function recBack(){return '<button class="back" onclick="recHub()">← Recetas</button>'}
+function recMsg(msg,error){const el=$('recFeedback');if(el){el.className='message '+(error?'error':'success');el.textContent=msg}}
+function recSetBusy(value){busy=value;$('ciHub').querySelectorAll('button,input,textarea').forEach(el=>el.disabled=value)}
 function recScan(){
  if(!recCanLeave())return;recMode='scan';
- ciHub('Escanear receta','Fotografía una ficha técnica completa, con buena luz y sin reflejos.',
- '<button class="back" onclick="recHub()">← Recetas</button><div class="panel rec-panel"><h2>Ficha técnica original</h2><label>Tomar fotografía<input type="file" accept="image/*" capture="environment" id="recCamera"></label><label>Elegir imagen guardada<input type="file" accept="image/*" id="recGallery"></label><div id="recScanPreview"></div><div id="recFeedback" role="status"></div><button class="goldbtn" id="recProcess" disabled>Reconocer receta</button></div>','recipes');
- async function select(e){
-   const f=e.target.files[0];if(!f)return;recSetBusy(true);recSource='';recDirty=false;
-   try{
-     if(f.size>25*1024*1024)throw new Error('La fotografía supera 25 MB.');
-     if(f.type==='image/jpeg'&&f.size<=1900000){recSource=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result));r.onerror=()=>no(new Error('No se pudo leer la fotografía.'));r.readAsDataURL(f)});}
-     else {const src=URL.createObjectURL(f);try{const img=new Image();img.src=src;await img.decode();const ratio=Math.min(1,2200/Math.max(img.width,img.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*ratio));canvas.height=Math.max(1,Math.round(img.height*ratio));const c=canvas.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,canvas.width,canvas.height);c.drawImage(img,0,0,canvas.width,canvas.height);recSource=canvas.toDataURL('image/jpeg',.9);if(recSource.length>2600000)recSource=canvas.toDataURL('image/jpeg',.75);}finally{URL.revokeObjectURL(src)}}
-     if(!recSource.startsWith('data:image/jpeg;base64,')||recSource.length>2600000)throw new Error('No se pudo preparar la fotografía. Prueba otra imagen.');
-     $('recScanPreview').innerHTML='<img class="rec-photo" alt="Ficha técnica" src="'+recSource+'">';recDirty=true;recMsg('Fotografía lista para reconocer.',false);
-   }catch(e){recSource='';recMsg(e.message,true)}finally{recSetBusy(false);$('recProcess').disabled=!recSource}
+ ciHub('Escanear receta','Fotografía la ficha completa, con buena luz y sin reflejos.',
+ recBack()+'<div class="panel rec-panel"><div class="rec-scan-actions"><label class="rec-upload">Tomar fotografía<input id="recCamera" type="file" accept="image/*" capture="environment"></label><label class="rec-upload">Seleccionar archivo<input id="recGallery" type="file" accept="image/*"></label></div><div id="recFeedback" role="status"></div></div>','recipes');
+ $('recCamera').onchange=recSelect;$('recGallery').onchange=recSelect;
+}
+async function recSelect(e){
+ const f=e.target.files[0];if(!f||busy)return;recSetBusy(true);
+ try{
+   recMsg('Preparando fotografía…',false);if(f.size>25*1024*1024)throw new Error('La imagen supera 25 MB.');
+   if(f.type==='image/jpeg'&&f.size<=1900000)recSource=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result));r.onerror=()=>no(new Error('No se pudo leer la fotografía.'));r.readAsDataURL(f)});
+   else{const src=URL.createObjectURL(f);try{const img=new Image();img.src=src;await img.decode();const ratio=Math.min(1,2200/Math.max(img.width,img.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*ratio));canvas.height=Math.max(1,Math.round(img.height*ratio));const c=canvas.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,canvas.width,canvas.height);c.drawImage(img,0,0,canvas.width,canvas.height);recSource=canvas.toDataURL('image/jpeg',.9);if(recSource.length>2600000)recSource=canvas.toDataURL('image/jpeg',.75);}finally{URL.revokeObjectURL(src)}}
+   if(!recSource.startsWith('data:image/jpeg;base64,')||recSource.length>2600000)throw new Error('No se pudo preparar la fotografía. Prueba otra imagen.');
+ }catch(e){recSource='';recMsg(e.message,true)}finally{recSetBusy(false)}
+ if(recSource)await recRecognize();
+}
+function recFold(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
+function recTitle(text,datos){
+ const direct=String(datos?.nombre||'').trim();if(direct)return direct;
+ const lines=String(text).split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+ for(let i=0;i<lines.length;i++){
+  const m=lines[i].match(/nombre\s+de\s+la\s+receta\s*[:|]?\s*(.*)/i);if(!m)continue;
+  const v=m[1].trim()||lines[i+1]||'';
+  if(v&&!/rendimiento|porci[oó]n para|datos generales|nombre de la receta/i.test(v))return v.slice(0,200);
  }
- $('recCamera').onchange=select;$('recGallery').onchange=select;$('recProcess').onclick=recRecognize;
+ return 'Receta escaneada · '+new Date().toLocaleString('es-PA',{timeZone:'America/Panama',dateStyle:'short',timeStyle:'short'});
 }
 async function recRecognize(){
- if(busy||!recSource)return;recSetBusy(true);recMsg('Reconociendo información de la ficha…',false);
- try{const pin=await requirePin();const res=await serverCall('recetasEscanear',recSource,pin);if(!res||!res.datos)throw new Error('No se obtuvo información de la ficha.');
-  const d=recEmpty();recKeys.forEach(([k])=>d[k]=res.datos[k]??'');d.origen='Escaneo';d.textoOCR=res.texto||'';
-  d.ingredientes=res.datos.ingredientes?.length?res.datos.ingredientes:[recEmptyIngredient()];d.pasos=res.datos.pasos?.length?res.datos.pasos:[''];recDraft=d;recPhoto='';recMode='edit';recDirty=true;recError='';recRender();recMsg('Compara los campos con la ficha original antes de guardar.',false);
+ if(busy||!recSource)return;recSetBusy(true);recMsg('Reconociendo el texto de la receta…',false);
+ try{
+  const pin=await requirePin();const res=await serverCall('recetasEscanear',recSource,pin);
+  const texto=String(res?.texto||'').replace(/\r\n?|[\u000b\u000c\u2028\u2029]/g,'\n').trim();if(!texto)throw new Error('No se pudo leer texto en la foto. Toma una nueva fotografía más clara.');
+  const d=res.datos||{};
+  recDraft={...d,id:null,modificado:null,nombre:recTitle(texto,d),origen:'Escaneo',estado:'Importada',textoOCR:texto,textoReceta:texto,ingredientes:Array.isArray(d.ingredientes)?d.ingredientes:[],pasos:Array.isArray(d.pasos)?d.pasos:[]};
+  recDirty=true;recMode='preview';recReading(texto.length<250?'Se reconoció poco texto. Revisa si la fotografía estaba completa y legible.':'');
  }catch(e){recMsg(e.message,true)}finally{recSetBusy(false)}
 }
-function recSourceMarkup(d){
- const photo=recSource||d.fichaVista;
- if(!photo)return '';
- return '<div class="panel rec-panel"><h2>Ficha original</h2><details open><summary>Ver fotografía del documento</summary><img style="display:block;width:100%;max-width:900px;height:auto;margin:auto" alt="Ficha técnica original" src="'+esc(photo)+'"></details>'+(d.textoOCR?'<details><summary>Texto reconocido</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">'+esc(d.textoOCR)+'</pre></details>':'')+'</div>';
+function recLegacyText(d){
+ const parts=[d.nombre, [d.categoria,d.area].filter(Boolean).join(' · '),[d.rendimiento,d.unidadRendimiento].filter(v=>v!==''&&v!=null).join(' '),d.tiempo,d.conservacion,d.vidaUtil].filter(Boolean);
+ if(d.ingredientes?.length)parts.push('INGREDIENTES',...d.ingredientes.filter(i=>i.nombre).map(i=>[i.peso,i.pesoUnidad,i.nombre,i.cantidad,i.unidad,i.asociada].filter(v=>v!==''&&v!=null).join(' ')));
+ if(d.pasos?.length)parts.push('PREPARACIÓN',...d.pasos.map((p,i)=>(i+1)+'. '+p));return parts.join('\n');
 }
-function recField([key,label,type],value,attrs){return '<label>'+esc(label)+'<input '+attrs+' type="'+(type||'text')+'" '+(type==='number'?'min="0" step="any"':'maxlength="200"')+' value="'+esc(value??'')+'"></label>'}
-function recGroup(title,keys){return '<div class="panel rec-panel"><h2>'+esc(title)+'</h2><div class="rec-grid">'+keys.map(k=>recField(k,recDraft[k[0]],'data-rec-key="'+k[0]+'"')).join('')+'</div></div>'}
-function recRender(){
- const d=recDraft,photo=recPhoto||d.fotoVista;
- const ingredients=d.ingredientes.map((i,n)=>'<div class="rec-item"><div class="rec-item-head"><b>Ingrediente '+(n+1)+'</b><button type="button" class="secondary" data-rec-remove="'+n+'">Quitar</button></div><div class="rec-ing-grid">'+recIngredientKeys.map(k=>recField(k,i[k[0]],'data-rec-ing="'+n+'" data-rec-field="'+k[0]+'"')).join('')+'</div></div>').join('');
- const steps=d.pasos.map((p,n)=>'<div class="rec-step"><label>Paso '+(n+1)+'<textarea maxlength="1000" data-rec-step="'+n+'" rows="3">'+esc(p)+'</textarea></label><button type="button" class="secondary" data-rec-step-remove="'+n+'">Quitar</button></div>').join('');
- ciHub(d.id?'Editar borrador':d.origen==='Escaneo'?'Revisar ficha escaneada':'Nueva receta','Ficha técnica de producto',
- '<button type="button" class="back" onclick="recHub()">← Recetas</button>'+
- recSourceMarkup(d)+
- recGroup('Control documental',recKeys.slice(0,8))+recGroup('Datos generales',recKeys.slice(8,15))+
- '<div class="panel rec-panel"><h2>Imagen del producto</h2><div id="recImage">'+(photo?'<img class="rec-photo" alt="Producto" src="'+esc(photo)+'">':'<p>Sin fotografía registrada.</p>')+'</div><label>Seleccionar fotografía<input type="file" id="recPhotoInput" accept="image/*"></label></div>'+
- '<div class="panel rec-panel"><h2>Datos de ingredientes</h2>'+ingredients+'<button class="secondary" type="button" id="recAddIng">+ Agregar ingrediente</button></div>'+
- '<div class="panel rec-panel"><h2>Instrucciones de preparación</h2>'+steps+'<button class="secondary" type="button" id="recAddStep">+ Agregar paso</button></div>'+
- recGroup('Control de aprobación',recKeys.slice(15))+
- '<div id="recFeedback" role="status" class="'+(recError?'message error':'')+'">'+esc(recError)+'</div><div class="panel rec-actions"><button class="secondary" onclick="recSave(false)">Guardar borrador</button><button class="goldbtn" onclick="recSave(true)">' +(d.origen==='Escaneo'?'Guardar en recetario':'Aprobar receta')+ '</button></div>','recipes');
- const hub=$('ciHub');
- hub.querySelectorAll('[data-rec-key]').forEach(el=>el.oninput=()=>{d[el.dataset.recKey]=el.value;recDirty=true});
- hub.querySelectorAll('[data-rec-ing]').forEach(el=>el.oninput=()=>{d.ingredientes[Number(el.dataset.recIng)][el.dataset.recField]=el.value;recDirty=true});
- hub.querySelectorAll('[data-rec-step]').forEach(el=>el.oninput=()=>{d.pasos[Number(el.dataset.recStep)]=el.value;recDirty=true});
- hub.querySelectorAll('[data-rec-remove]').forEach(el=>el.onclick=()=>{d.ingredientes.splice(Number(el.dataset.recRemove),1);recDirty=true;recRender()});
- hub.querySelectorAll('[data-rec-step-remove]').forEach(el=>el.onclick=()=>{d.pasos.splice(Number(el.dataset.recStepRemove),1);recDirty=true;recRender()});
- $('recAddIng').onclick=()=>{if(d.ingredientes.length<80){d.ingredientes.push(recEmptyIngredient());recDirty=true;recRender()}};
- $('recAddStep').onclick=()=>{if(d.pasos.length<60){d.pasos.push('');recDirty=true;recRender()}};
- $('recPhotoInput').onchange=async e=>{const f=e.target.files[0];if(!f)return;const el=e.target;el.disabled=true;try{if(f.size>20*1024*1024)throw new Error('Selecciona una imagen menor de 20 MB.');const src=URL.createObjectURL(f);try{const img=new Image();img.src=src;await img.decode();const ratio=Math.min(1,1000/Math.max(img.width,img.height));const canvas=document.createElement('canvas');canvas.width=Math.round(img.width*ratio);canvas.height=Math.round(img.height*ratio);const c=canvas.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,canvas.width,canvas.height);c.drawImage(img,0,0,canvas.width,canvas.height);if(recDraft!==d)return;const photo=canvas.toDataURL('image/jpeg',.8);if(photo.length>1600000)throw new Error('La fotografía es demasiado grande.');recPhoto=photo;recDirty=true;$('recImage').innerHTML='<img class="rec-photo" alt="Producto" src="'+recPhoto+'">';}finally{URL.revokeObjectURL(src)}}catch(err){recMsg(err.message,true)}finally{el.disabled=false}};
+function recTextMarkup(text){
+ // Conserva todo el texto OCR, sin descartar líneas que el parser no haya entendido.
+ const lines=String(text||'').replace(/\r/g,'').split('\n');
+ let html='',block=[];
+ const flush=()=>{if(block.length){html+='<div class="rec-reading-block">'+block.map(s=>'<div class="rec-line">'+recEsc(s)+'</div>').join('')+'</div>';block=[]}};
+ for(const raw of lines){const line=raw.trim();if(!line){flush();continue};
+ const normalized=recFold(line).replace(/[^a-z ]/g,'').trim();
+ if(/^(?:ficha tecnica de producto|datos generales|datos de ingredientes|ingredientes|instrucciones de preparacion|preparacion|procedimiento|modo de preparacion|imagen del producto|control de aprobacion)$/.test(normalized)){flush();html+='<h2 class="rec-reading-heading">'+recEsc(line)+'</h2>'}
+ else block.push(line);
+ }
+ flush();return html||'<p>No se encontró texto.</p>';
 }
-function recMsg(msg,error){const el=$('recFeedback');if(el){el.className='message '+(error?'error':'success');el.textContent=msg}}
-function recSetBusy(value){busy=value;$('ciHub').querySelectorAll('button,input,textarea,select').forEach(el=>el.disabled=value)}
-async function recSave(approve){
- if(busy||!recDraft)return;if(!recDraft.nombre.trim()){recMsg('Escribe el nombre de la receta.',true);return}
- if(approve&&!confirm(recDraft.origen==='Escaneo'?'¿Confirmas que revisaste los datos reconocidos comparándolos con el documento original?':'¿Confirmas que esta ficha ha sido revisada y aprobada?'))return;
- const d=recDraft,datos=Object.fromEntries(recKeys.map(([k])=>[k,d[k]]));datos.ingredientes=d.ingredientes;datos.pasos=d.pasos;datos.origen=d.origen||'Manual';datos.textoOCR=d.textoOCR||'';
- recSetBusy(true);recMsg('Guardando…',false);
- try{const pin=await requirePin();const out=await serverCall('recetasGuardar',{id:d.id,modificado:d.modificado,datos,estado:approve?(d.origen==='Escaneo'?'Importada':'Aprobada'):'Borrador',foto:recPhoto,fotoFicha:recSource},pin);
- out.fotoVista=recPhoto||d.fotoVista||'';out.fichaVista=recSource||d.fichaVista||'';recDraft=out;recPhoto='';recSource='';recDirty=false;recError='';
- if(approve){recMode='view';recScale=String(out.rendimiento);recView(d.origen==='Escaneo'?'Ficha digitalizada y guardada.':'Receta aprobada correctamente.')}else{recRender();recMsg('Borrador guardado correctamente.',false)}
- }catch(e){recMsg(e.message,true)}finally{recSetBusy(false)}
+function recReading(message=''){
+ const d=recDraft, pending=recMode==='preview';
+ const body=d.textoReceta||d.textoOCR||recLegacyText(d);
+ ciHub(recEsc(d.nombre),'',recBack()+'<article class="panel rec-reading">'+recTextMarkup(body)+'</article>'+
+ '<div id="recFeedback" role="status">'+recEsc(message)+'</div>'+
+ '<div class="rec-actions panel">'+(pending?'<button class="secondary" onclick="recEditText()">Corregir texto</button><button class="goldbtn" onclick="recSave()">Guardar receta</button>':'<button class="goldbtn" onclick="recPDF()">Abrir ficha PDF</button>')+'</div>','recipes');
 }
-async function recListing(kind){
+function recNew(){
+ if(!recCanLeave())return;recDraft={id:null,modificado:null,nombre:'',origen:'Manual',estado:'Registrada',textoReceta:'',textoOCR:'',ingredientes:[],pasos:[]};recMode='manual';recEditText();
+}
+function recEditText(){
+ const d=recDraft;const manual=d.origen==='Manual';recMode=manual?'manual':'editText';
+ ciHub(manual?'Nueva receta':'Corregir texto','',recBack()+
+ '<div class="panel rec-panel"><label>Nombre de la receta<input id="recTitle" maxlength="200" value="'+recEsc(d.nombre)+'"></label><label>Texto de la receta<textarea id="recText" maxlength="18000" rows="16" placeholder="Ingredientes y preparación">'+recEsc(d.textoReceta||d.textoOCR||'')+'</textarea></label></div>'+
+ '<div id="recFeedback" role="status"></div><div class="panel rec-actions"><button class="goldbtn" id="recTextDone">'+(manual?'Guardar receta':'Ver receta')+'</button></div>','recipes');
+ $('recTitle').oninput=()=>{d.nombre=$('recTitle').value;recDirty=true};
+ $('recText').oninput=()=>{d.textoReceta=$('recText').value;recDirty=true};
+ $('recTextDone').onclick=()=>{if(!d.nombre.trim()||!d.textoReceta.trim()){recMsg('Escribe el nombre y el contenido de la receta.',true);return}if(manual)recSave();else{recMode='preview';recReading()}};
+}
+async function recSave(){
+ if(busy||!recDraft)return;const d=recDraft;if(!d.nombre.trim()||!(d.textoReceta||d.textoOCR||'').trim()){recMsg('La receta no contiene texto.',true);return}
+ recSetBusy(true);recMsg('Guardando receta…',false);
+ try{const pin=await requirePin();const estado=d.origen==='Escaneo'?'Importada':'Registrada';const datos={nombre:d.nombre,origen:d.origen,textoReceta:d.textoReceta||d.textoOCR||'',textoOCR:d.textoOCR||'',ingredientes:[],pasos:[]};const out=await serverCall('recetasGuardar',{id:d.id,modificado:d.modificado,datos,estado,fotoFicha:recSource},pin);recDraft=out;recSource='';recDirty=false;recMode='view';recReading('Receta guardada en el recetario.')}
+ catch(e){recMsg(e.message,true)}finally{recSetBusy(false)}
+}
+async function recListing(){
  if(busy||!recCanLeave())return;recMode='list';
- const title=kind==='PDF'?'Fichas técnicas':kind==='Borrador'?'Borradores de recetas':'Recetario';
- ciHub(title,'Consulta las fichas registradas.','<button class="back" onclick="recHub()">← Recetas</button><div class="panel"><label>Buscar<input id="recSearch" placeholder="Nombre, categoría o consecutivo"></label><div id="recRows" aria-live="polite">Cargando…</div></div>','recipes');
- recSetBusy(true);
- try{const pin=await requirePin();recList=(await serverCall('recetasListar',pin)).filter(x=>kind==='Borrador'?x.estado==='Borrador':['Aprobada','Importada'].includes(x.estado));
- const renderList=()=>{const q=$('recSearch').value.toLocaleLowerCase();const rows=recList.filter(x=>[x.nombre,x.categoria,x.consecutivo].join(' ').toLocaleLowerCase().includes(q));$('recRows').innerHTML=rows.length?rows.map(x=>'<button class="card" type="button" data-rec-id="'+esc(x.id)+'"><strong>'+esc(x.nombre)+'</strong><small>'+esc([x.consecutivo,x.categoria,'Versión '+x.version,x.estado].join(' · '))+'</small></button>').join(''):'No hay recetas para mostrar.';$('recRows').querySelectorAll('[data-rec-id]').forEach(el=>el.onclick=()=>recOpen(el.dataset.recId))};
- $('recSearch').oninput=renderList;renderList();
+ ciHub('Recetario','Consulta tus recetas.',recBack()+'<div class="panel"><label>Buscar<input id="recSearch" placeholder="Nombre de la receta"></label><div id="recRows" aria-live="polite">Cargando…</div></div>','recipes');recSetBusy(true);
+ try{const pin=await requirePin();recList=(await serverCall('recetasListar',pin)).filter(x=>['Aprobada','Importada','Registrada','Borrador'].includes(x.estado));
+ const renderList=()=>{const q=recFold($('recSearch').value);const rows=recList.filter(x=>recFold([x.nombre,x.categoria,x.consecutivo].join(' ')).includes(q));$('recRows').innerHTML=rows.length?rows.map(x=>'<button class="card" type="button" data-rec-id="'+recEsc(x.id)+'"><strong>'+recEsc(x.nombre)+'</strong>'+(x.estado==='Borrador'?'<small>Borrador anterior</small>':'')+'</button>').join(''):'No hay recetas guardadas.';$('recRows').querySelectorAll('[data-rec-id]').forEach(el=>el.onclick=()=>recOpen(el.dataset.recId))};$('recSearch').oninput=renderList;renderList();
  }catch(e){$('recRows').textContent=e.message}finally{recSetBusy(false)}
 }
 async function recOpen(id){
  if(busy)return;recSetBusy(true);
- try{const pin=await requirePin();recDraft=await serverCall('recetasCargar',id,pin);recPhoto='';recSource='';recDirty=false;recError='';if(recDraft.estado==='Borrador'){recMode='edit';recRender()}else{recMode='view';recScale=String(recDraft.rendimiento);recView()}}
- catch(e){alert(e.message)}finally{recSetBusy(false)}
+ try{const pin=await requirePin();recDraft=await serverCall('recetasCargar',id,pin);recSource='';recDirty=false;
+  if(recDraft.estado==='Borrador'){recDraft.textoReceta=recDraft.textoReceta||recDraft.textoOCR||recLegacyText(recDraft);recDraft.origen=recDraft.origen||'Manual';recMode='preview';recDirty=true;recReading()}
+  else{recMode='view';recReading()}
+ }catch(e){alert(e.message)}finally{recSetBusy(false)}
 }
-function recView(message=''){
- const d=recDraft;
- const fields=recKeys.map(([k,l])=>'<div class="rowline"><span>'+esc(l)+'</span><b>'+esc(d[k]||'—')+'</b></div>').join('');
- ciHub(esc(d.nombre),esc(d.consecutivo+' · Versión '+d.version+' · '+d.estado),
- '<button class="back" onclick="recHub()">← Recetas</button>'+recSourceMarkup(d)+'<div class="panel rec-panel">'+(d.fotoVista?'<img class="rec-photo" alt="Producto" src="'+esc(d.fotoVista)+'">':'')+'<h2>Datos de ficha técnica</h2>'+fields+'</div>'+
- '<div class="panel rec-panel"><h2>Escalado de ingredientes</h2><label>Rendimiento deseado ('+esc(d.unidadRendimiento)+')<input id="recScale" type="number" min="0.01" step="any" value="'+esc(recScale)+'"></label><div id="recScaleRows"></div></div>'+
- '<div class="panel rec-panel"><h2>Instrucciones de preparación</h2><ol class="rec-steps">'+d.pasos.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ol></div><div id="recFeedback" role="status">'+esc(message)+'</div><div class="panel rec-actions"><button class="goldbtn" onclick="recPDF()">Generar / abrir PDF</button></div>','recipes');
- $('recScale').oninput=()=>{recScale=$('recScale').value;recScaleRender()};recScaleRender();
+async function recPDF(){
+ if(busy||!recDraft)return;recSetBusy(true);recMsg('Preparando ficha…',false);
+ try{const pin=await requirePin();const r=await serverCall('recetasPDF',recDraft.id,pin);if(!/^https:\/\/drive\.google\.com\//.test(r.url))throw new Error('Enlace de PDF inválido.');const a=document.createElement('a');a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Abrir PDF';$('recFeedback').textContent='';$('recFeedback').appendChild(a);}
+ catch(e){recMsg(e.message,true)}finally{recSetBusy(false)}
 }
-function recScaleRender(){const d=recDraft,base=Number(d.rendimiento),factor=base>0?Number(recScale)/base:1,el=$('recScaleRows');
- if(!Number.isFinite(factor)||factor<=0){el.textContent='Introduce un rendimiento mayor que cero.';return}
- const fmt=(n,u)=>n===''||n==null?'—':(Number(n)*factor).toLocaleString('es-PA',{maximumFractionDigits:3})+' '+esc(u||'');
- el.innerHTML='<div class="rec-table-wrap"><table class="rec-table"><thead><tr><th>Ingrediente</th><th>Peso</th><th>Cantidad aprox.</th><th>Ficha asociada</th></tr></thead><tbody>'+d.ingredientes.map(i=>'<tr><td>'+esc(i.nombre)+'</td><td>'+fmt(i.peso,i.pesoUnidad)+'</td><td>'+fmt(i.cantidad,i.unidad)+'</td><td>'+esc(i.asociada||'—')+'</td></tr>').join('')+'</tbody></table></div><small>'+(base>0?'Las cantidades se escalan proporcionalmente; los tiempos y temperaturas permanecen como en la ficha original.':'Rendimiento no registrado; se muestran las cantidades originales sin escalado.')+'</small>'}
-async function recPDF(){if(busy||!recDraft)return;recSetBusy(true);recMsg('Generando ficha técnica…',false);
- try{const pin=await requirePin();const r=await serverCall('recetasPDF',recDraft.id,pin);if(!/^https:\/\/drive\.google\.com\//.test(r.url))throw new Error('Enlace de PDF inválido.');recMsg('Ficha disponible en Drive.',false);const a=document.createElement('a');a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Abrir PDF';a.style.display='block';$('recFeedback').appendChild(a)}
- catch(e){recMsg(e.message,true)}finally{recSetBusy(false)}}
 
 ciRequestPin().catch(console.error);$('ciDashboard').innerHTML=ciHomeMarkup();hydrateLogos();ciPaintIndicators();drawNav();
 
