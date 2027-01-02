@@ -173,6 +173,9 @@ body{background:radial-gradient(ellipse at 75% 0%,#0a3b2c 0%,#031c15 42%,#031b14
 <style>
 .rec-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0 24px}.rec-fact{display:flex;flex-direction:column;gap:4px;background:#0d392e;border:1px solid #426756;border-radius:11px;padding:12px;min-width:0;overflow-wrap:anywhere}.rec-fact span{color:#b6cfc1;font-size:.85rem}.rec-fact strong{font-size:1.03rem;color:#f5f4e8;line-height:1.35}.rec-structured-table{width:100%;border-collapse:collapse;text-align:left;line-height:1.5}.rec-structured-table th{color:#efd89e;font-size:.86rem;background:#103b30;white-space:normal}.rec-structured-table th,.rec-structured-table td{padding:12px 10px;border-bottom:1px solid #426756;vertical-align:top}.rec-structured-table tbody tr:nth-child(even){background:#0e3027}.rec-structured-table td:first-child{font-weight:600}.rec-step-list{padding:0;list-style:none;display:grid;gap:12px;margin:14px 0 24px}.rec-step-list li{display:flex;align-items:flex-start;gap:13px;padding:12px;background:#10372c;border-radius:10px;border:1px solid #2c5345}.rec-step-index{flex:0 0 28px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;color:#1c1a11;background:#eac477;font-weight:700;line-height:1}.rec-detail{border-top:1px solid #426756;padding:13px 0;color:#c5d6cb}.rec-detail summary{cursor:pointer;color:#eac477;font-size:.94rem}.rec-raw{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font-size:.88rem;padding:12px 0}.rec-review-note{max-width:900px;margin:12px auto;color:#d8c796;font-size:.9rem}.rec-reading section{margin-bottom:20px}@media(max-width:680px){.rec-facts{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.rec-fact{padding:9px}.rec-structured-table th,.rec-structured-table td{padding:9px 7px;font-size:.88rem}.rec-step-list li{padding:10px;gap:10px}.rec-reading{padding:15px}.rec-step-index{width:24px;height:24px;flex-basis:24px}}
 </style>
+<style>
+.rec-page-list{margin:18px 0}.rec-page-count{font-weight:700;color:#eac477}.rec-page-row{display:flex;gap:12px;align-items:center;border:1px solid #426756;border-radius:12px;padding:10px;margin:10px 0;background:#0b3027}.rec-page-thumb{width:52px;height:66px;object-fit:contain;border-radius:5px;background:#04251c;flex:0 0 52px}.rec-page-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.rec-page-info small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#b6cfc1}.rec-page-controls{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}.rec-page-controls button{padding:7px 10px;min-width:34px}.rec-page-controls button:disabled{opacity:.35}@media(max-width:640px){.rec-page-row{flex-wrap:wrap}.rec-page-controls{width:100%;justify-content:flex-end}.rec-page-thumb{width:46px;height:58px;flex-basis:46px}}
+</style>
 </head>
 <body>
 <div class="scrim" onclick="toggleMenu(false)"></div>
@@ -671,10 +674,10 @@ function showNotices(){
 }
 function eNotice(v){return esc(v)}
 // Recetas MAESTRÍA: lectura directa del texto digitalizado y registro manual opcional.
-let recMode='hub',recDraft=null,recSource='',recDirty=false,recList=[];
+let recMode='hub',recDraft=null,recPages=[],recDirty=false,recList=[];
 const recEsc=s=>esc(s??'');
 function recCanLeave(){if(recDirty&&!confirm('La receta todavía no se ha guardado. ¿Salir?'))return false;recClear();return true}
-function recClear(){recMode='hub';recDraft=null;recSource='';recDirty=false;recList=[]}
+function recClear(){recMode='hub';recDraft=null;recPages=[];recDirty=false;recList=[]}
 function recHub(){if(!recCanLeave())return;
  ciHub('Recetas','Consulta las fichas técnicas de cocina.',
  '<div class="hub-actions">'+ciAction('Escanear receta','Digitalizar una ficha existente','doc','recScan()')+ciAction('Recetario','Consultar recetas guardadas','book','recListing()')+ciAction('Nueva receta','Registro manual opcional','plus','recNew()')+'</div>','recipes');
@@ -684,19 +687,32 @@ function recMsg(msg,error){const el=$('recFeedback');if(el){el.className='messag
 function recSetBusy(value){busy=value;$('ciHub').querySelectorAll('button,input,textarea').forEach(el=>el.disabled=value)}
 function recScan(){
  if(!recCanLeave())return;recMode='scan';
- ciHub('Escanear receta','Fotografía la ficha completa, con buena luz y sin reflejos.',
- recBack()+'<div class="panel rec-panel"><div class="rec-scan-actions"><label class="rec-upload">Tomar fotografía<input id="recCamera" type="file" accept="image/*" capture="environment"></label><label class="rec-upload">Seleccionar archivo<input id="recGallery" type="file" accept="image/*"></label></div><div id="recFeedback" role="status"></div></div>','recipes');
- $('recCamera').onchange=recSelect;$('recGallery').onchange=recSelect;
+ ciHub('Escanear receta','Añade las páginas de una misma ficha en su orden.',
+ recBack()+'<div class="panel rec-panel"><div class="rec-scan-actions"><label class="rec-upload">Tomar fotografía<input id="recCamera" type="file" accept="image/*" capture="environment"></label><label class="rec-upload">Seleccionar imágenes<input id="recGallery" type="file" accept="image/*" multiple></label></div><div id="recPageList" class="rec-page-list"></div><div id="recFeedback" role="status"></div><div class="rec-actions"><button class="goldbtn" id="recDigitalize" onclick="recRecognize()" disabled>Digitalizar receta</button></div></div>','recipes');
+ $('recCamera').onchange=recSelect;$('recGallery').onchange=recSelect;recRenderPages();
+}
+function recRenderPages(){
+ const el=$('recPageList'),button=$('recDigitalize');if(!el||!button)return;
+ el.innerHTML=recPages.length?'<p class="rec-page-count">'+recPages.length+' '+(recPages.length===1?'página':'páginas')+'</p>'+recPages.map((page,i)=>'<div class="rec-page-row"><img class="rec-page-thumb" src="'+recEsc(page.image)+'" alt="Página '+(i+1)+'"><div class="rec-page-info"><b>Página '+(i+1)+'</b><small>'+recEsc(page.name)+'</small></div><div class="rec-page-controls"><button class="secondary" type="button" aria-label="Subir página '+(i+1)+'" onclick="recMovePage('+i+',-1)" '+(i===0?'disabled':'')+'>↑</button><button class="secondary" type="button" aria-label="Bajar página '+(i+1)+'" onclick="recMovePage('+i+',1)" '+(i===recPages.length-1?'disabled':'')+'>↓</button><button class="secondary" type="button" aria-label="Quitar página '+(i+1)+'" onclick="recRemovePage('+i+')">Quitar</button></div></div>').join(''):'';
+ button.disabled=busy||!recPages.length;
+}
+function recMovePage(i,delta){if(busy)return;const j=i+delta;if(j<0||j>=recPages.length)return;[recPages[i],recPages[j]]=[recPages[j],recPages[i]];recRenderPages()}
+function recRemovePage(i){if(busy)return;recPages.splice(i,1);recDirty=recPages.length>0;recRenderPages()}
+async function recPreparePage(f){
+ if(f.size>25*1024*1024)throw new Error('La imagen '+f.name+' supera 25 MB.');
+ let image='';
+ if(f.type==='image/jpeg'&&f.size<=1900000)image=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result));r.onerror=()=>no(new Error('No se pudo leer la fotografía.'));r.readAsDataURL(f)});
+ else{const src=URL.createObjectURL(f);try{const img=new Image();img.src=src;await img.decode();const ratio=Math.min(1,2200/Math.max(img.width,img.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*ratio));canvas.height=Math.max(1,Math.round(img.height*ratio));const c=canvas.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,canvas.width,canvas.height);c.drawImage(img,0,0,canvas.width,canvas.height);image=canvas.toDataURL('image/jpeg',.9);if(image.length>2600000)image=canvas.toDataURL('image/jpeg',.75);}finally{URL.revokeObjectURL(src)}}
+ if(!image.startsWith('data:image/jpeg;base64,')||image.length>2600000)throw new Error('No se pudo preparar '+f.name+'. Prueba otra fotografía.');
+ return {name:f.name,image,text:null};
 }
 async function recSelect(e){
- const f=e.target.files[0];if(!f||busy)return;recSetBusy(true);
- try{
-   recMsg('Preparando fotografía…',false);if(f.size>25*1024*1024)throw new Error('La imagen supera 25 MB.');
-   if(f.type==='image/jpeg'&&f.size<=1900000)recSource=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result));r.onerror=()=>no(new Error('No se pudo leer la fotografía.'));r.readAsDataURL(f)});
-   else{const src=URL.createObjectURL(f);try{const img=new Image();img.src=src;await img.decode();const ratio=Math.min(1,2200/Math.max(img.width,img.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*ratio));canvas.height=Math.max(1,Math.round(img.height*ratio));const c=canvas.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,canvas.width,canvas.height);c.drawImage(img,0,0,canvas.width,canvas.height);recSource=canvas.toDataURL('image/jpeg',.9);if(recSource.length>2600000)recSource=canvas.toDataURL('image/jpeg',.75);}finally{URL.revokeObjectURL(src)}}
-   if(!recSource.startsWith('data:image/jpeg;base64,')||recSource.length>2600000)throw new Error('No se pudo preparar la fotografía. Prueba otra imagen.');
- }catch(e){recSource='';recMsg(e.message,true)}finally{recSetBusy(false)}
- if(recSource)await recRecognize();
+ const files=Array.from(e.target.files||[]);if(!files.length||busy)return;e.target.value='';
+ if(recPages.length+files.length>10){recMsg('Puedes registrar hasta 10 páginas por receta.',true);return}
+ recSetBusy(true);
+ try{for(let i=0;i<files.length;i++){recMsg('Preparando imagen '+(i+1)+' de '+files.length+'…',false);const page=await recPreparePage(files[i]);if(recPages.reduce((n,p)=>n+p.image.length,0)+page.image.length>12000000)throw new Error('Las fotografías superan el tamaño total permitido. Reduce el tamaño de las imágenes.');recPages.push(page);recDirty=true;}
+  recMsg('',false);
+ }catch(e){recMsg(e.message,true)}finally{recSetBusy(false);recRenderPages()}
 }
 function recFold(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
 // Organiza texto OCR de la ficha en modo lectura, sin alterar lo reconocido.
@@ -724,7 +740,16 @@ function recExtractFields(lines,fields){
  return {result,extra};
 }
 function recParseOCR(text){
- const lines=recLines(text),g=recFindSection(lines,/^datos generales$/),i=recFindSection(lines,/^(?:datos de ingredientes|ingredientes)$/),p=recFindSection(lines,/^(?:instrucciones de preparacion|preparacion|procedimiento|modo de preparacion)$/);
+ const all=recLines(text);
+ const markers=all.filter(x=>/^\[\[PÁGINA \d+\]\]$/i.test(x));
+ const lines=all.filter(x=>!/^\[\[PÁGINA \d+\]\]$/i.test(x));
+ if(markers.length>1){
+  const repeated=['datos generales','datos de ingredientes','ingredientes','instrucciones de preparacion','preparacion','ficha tecnica de producto'].some(h=>lines.filter(s=>recFold(s)===h).length>1);
+  const firstFooter=all.findIndex(s=>/^(?:elaborado por|revisado por|aprobado por)\s*:/i.test(recFold(s)));
+  let lastPage=-1;all.forEach((s,k)=>{if(/^\[\[PÁGINA \d+\]\]$/i.test(s))lastPage=k;});
+  if(repeated||(firstFooter>=0&&firstFooter<lastPage))return null;
+ }
+ const g=recFindSection(lines,/^datos generales$/),i=recFindSection(lines,/^(?:datos de ingredientes|ingredientes)$/),p=recFindSection(lines,/^(?:instrucciones de preparacion|preparacion|procedimiento|modo de preparacion)$/);
  // Este formato se aplica únicamente a fichas con secciones reconocibles.
  if(g<0||i<=g||p<=i)return null;
  const general=[
@@ -818,7 +843,8 @@ function recReadStructured(text,structured,original=text){
 }
 
 function recTitle(text,datos){
- const parsed=recParseOCR(text);if(parsed?.data?.nombre)return parsed.data.nombre.slice(0,200);
+ const parsed=recParseOCR(text)||recParseOCR(String(text).split(/\n\s*\[\[PÁGINA 2\]\]/i)[0]);if(parsed?.data?.nombre)return parsed.data.nombre.slice(0,200);
+ const firstPage=String(text).split(/\n\s*\[\[PÁGINA 2\]\]/i)[0];const firstLines=recLines(firstPage);const g=recFindSection(firstLines,/^datos generales$/),i=recFindSection(firstLines,/^(?:datos de ingredientes|ingredientes)$/);if(g>=0){const guessed=recExtractFields(firstLines.slice(g+1,i>g?i:firstLines.length),[{key:'nombre',re:/^nombre de la receta\b\s*:?\s*/,test:s=>!recQtyValue(s)},{key:'rendimiento',re:/^rendimiento de la receta\b\s*:?\s*/,test:recQtyValue}]).result.nombre;if(guessed)return guessed.slice(0,200);}
  const direct=String(datos?.nombre||'').trim();if(direct)return direct;
  const lines=String(text).split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
  for(let i=0;i<lines.length;i++){
@@ -841,14 +867,25 @@ function recCorrectVerifiedOCR(text){
  return fixed.replace(/(Yeins De Le[oó]n\s*[-–—]\s*)Cher Ejecutivo/i,'$1Chef Ejecutivo');
 }
 async function recRecognize(){
- if(busy||!recSource)return;recSetBusy(true);recMsg('Reconociendo el texto de la receta…',false);
+ if(busy||!recPages.length)return;recSetBusy(true);recMsg('Reconociendo las páginas…',false);
  try{
-  const pin=await requirePin();const res=await serverCall('recetasEscanear',recSource,pin);
-  const texto=String(res?.texto||'').replace(/\r\n?|[\u000b\u000c\u2028\u2029]/g,'\n').trim();if(!texto)throw new Error('No se pudo leer texto en la foto. Toma una nueva fotografía más clara.');
-  const d=res.datos||{};
-  recDraft={...d,id:null,modificado:null,nombre:recTitle(texto,d),origen:'Escaneo',estado:'Importada',textoOCR:texto,textoReceta:recCorrectVerifiedOCR(texto),ingredientes:Array.isArray(d.ingredientes)?d.ingredientes:[],pasos:Array.isArray(d.pasos)?d.pasos:[]};
-  recDirty=true;recMode='preview';recReading(texto.length<250?'Se reconoció poco texto. Revisa si la fotografía estaba completa y legible.':'');
- }catch(e){recMsg(e.message,true)}finally{recSetBusy(false)}
+   const pin=await requirePin();let firstData={};
+   for(let i=0;i<recPages.length;i++){
+     const page=recPages[i];recMsg('Reconociendo página '+(i+1)+' de '+recPages.length+'…',false);
+     if(page.text===null){
+       let res;
+       try{res=await serverCall('recetasEscanear',page.image,pin)}catch(e){throw new Error('Página '+(i+1)+': '+e.message)}
+       const texto=String(res?.texto||'').replace(/\r\n?|[\u000b\u000c\u2028\u2029]/g,'\n').trim();
+       if(!texto)throw new Error('La página '+(i+1)+' no contiene texto reconocible. Revisa o sustituye esa fotografía.');
+       page.text=texto;page.data=res.datos||{};
+     }
+     if(i===0)firstData=page.data||{};
+   }
+   const texto=recPages.length===1?recPages[0].text:recPages.map((page,i)=>'[[PÁGINA '+(i+1)+']]\n'+page.text).join('\n\n');
+   if(texto.length>18000)throw new Error('El conjunto supera 18 000 caracteres de texto. Divide el documento en fichas más pequeñas.');
+   recDraft={...firstData,id:null,modificado:null,nombre:recTitle(texto,firstData),origen:'Escaneo',estado:'Importada',textoOCR:texto,textoReceta:recPages.length===1?recCorrectVerifiedOCR(texto):texto,ingredientes:[],pasos:[],paginas:recPages.length};
+   recDirty=true;recMode='preview';recReading(texto.length<250?'Se reconoció poco texto. Revisa si las fotografías estaban completas y legibles.':'');
+ }catch(e){recMsg(e.message,true)}finally{recSetBusy(false);if(recMode==='scan')recRenderPages()}
 }
 function recLegacyText(d){
  const parts=[d.nombre, [d.categoria,d.area].filter(Boolean).join(' · '),[d.rendimiento,d.unidadRendimiento].filter(v=>v!==''&&v!=null).join(' '),d.tiempo,d.conservacion,d.vidaUtil].filter(Boolean);
@@ -861,6 +898,7 @@ function recTextMarkup(text){
  let html='',block=[];
  const flush=()=>{if(block.length){html+='<div class="rec-reading-block">'+block.map(s=>'<div class="rec-line">'+recEsc(s)+'</div>').join('')+'</div>';block=[]}};
  for(const raw of lines){const line=raw.trim();if(!line){flush();continue};
+ const pageLabel=line.match(/^\[\[PÁGINA (\d+)\]\]$/i);if(pageLabel){flush();html+='<h2 class="rec-reading-heading">Página '+recEsc(pageLabel[1])+'</h2>';continue;}
  const normalized=recFold(line).replace(/[^a-z ]/g,'').trim();
  if(/^(?:ficha tecnica de producto|datos generales|datos de ingredientes|ingredientes|instrucciones de preparacion|preparacion|procedimiento|modo de preparacion|imagen del producto|control de aprobacion)$/.test(normalized)){flush();html+='<h2 class="rec-reading-heading">'+recEsc(line)+'</h2>'}
  else block.push(line);
@@ -871,7 +909,7 @@ function recReading(message=''){
  const d=recDraft, pending=recMode==='preview';
  const body=d.textoReceta||d.textoOCR||recLegacyText(d);const structured=recParseOCR(body);
  const title=d.nombre.startsWith('Receta escaneada ·')&&structured?.data?.nombre?structured.data.nombre:d.nombre;
- ciHub(recEsc(title),'',recBack()+'<article class="panel rec-reading">'+(structured?recReadStructured(body,structured,d.textoOCR||body):recTextMarkup(body))+'</article>'+(pending&&d.origen==='Escaneo'?'<p class="rec-review-note">Verifica especialmente las fracciones, cantidades y temperaturas reconocidas.</p>':'')+
+ ciHub(recEsc(title),d.paginas>1?d.paginas+' páginas digitalizadas':'',recBack()+'<article class="panel rec-reading">'+(structured?recReadStructured(body,structured,d.textoOCR||body):recTextMarkup(body))+'</article>'+(pending&&d.origen==='Escaneo'?'<p class="rec-review-note">Verifica especialmente las fracciones, cantidades y temperaturas reconocidas.</p>':'')+
  '<div id="recFeedback" role="status">'+recEsc(message)+'</div>'+
  '<div class="rec-actions panel">'+(pending?'<button class="secondary" onclick="recEditText()">Corregir texto</button><button class="goldbtn" onclick="recSave()">Guardar receta</button>':'<button class="goldbtn" onclick="recPDF()">Abrir ficha PDF</button>')+'</div>','recipes');
 }
@@ -890,7 +928,7 @@ function recEditText(){
 async function recSave(){
  if(busy||!recDraft)return;const d=recDraft;if(!d.nombre.trim()||!(d.textoReceta||d.textoOCR||'').trim()){recMsg('La receta no contiene texto.',true);return}
  recSetBusy(true);recMsg('Guardando receta…',false);
- try{const pin=await requirePin();const estado=d.origen==='Escaneo'?'Importada':'Registrada';const datos={nombre:d.nombre,origen:d.origen,textoReceta:d.textoReceta||d.textoOCR||'',textoOCR:d.textoOCR||'',ingredientes:[],pasos:[]};const out=await serverCall('recetasGuardar',{id:d.id,modificado:d.modificado,datos,estado,fotoFicha:recSource},pin);recDraft=out;recSource='';recDirty=false;recMode='view';recReading('Receta guardada en el recetario.')}
+ try{const pin=await requirePin();const estado=d.origen==='Escaneo'?'Importada':'Registrada';const datos={nombre:d.nombre,origen:d.origen,textoReceta:d.textoReceta||d.textoOCR||'',textoOCR:d.textoOCR||'',ingredientes:[],pasos:[]};const out=await serverCall('recetasGuardar',{id:d.id,modificado:d.modificado,datos,estado,fotoFichas:recPages.map(p=>p.image)},pin);recDraft=out;recPages=[];recDirty=false;recMode='view';recReading('Receta guardada en el recetario.')}
  catch(e){recMsg(e.message,true)}finally{recSetBusy(false)}
 }
 async function recListing(){
@@ -902,7 +940,7 @@ async function recListing(){
 }
 async function recOpen(id){
  if(busy)return;recSetBusy(true);
- try{const pin=await requirePin();recDraft=await serverCall('recetasCargar',id,pin);recSource='';recDirty=false;
+ try{const pin=await requirePin();recDraft=await serverCall('recetasCargar',id,pin);recPages=[];recDirty=false;
   if(recDraft.estado==='Borrador'){recDraft.textoReceta=recDraft.textoReceta||recDraft.textoOCR||recLegacyText(recDraft);recDraft.origen=recDraft.origen||'Manual';recMode='preview';recDirty=true;recReading()}
   else{recMode='view';recReading()}
  }catch(e){alert(e.message)}finally{recSetBusy(false)}
