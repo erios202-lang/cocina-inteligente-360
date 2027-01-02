@@ -913,13 +913,41 @@ function recTextMarkup(text){
  }
  flush();return html||'<p>No se encontró texto.</p>';
 }
+function recCanCorrect(d){return !!(d&&d.id&&['Importada','Registrada'].includes(d.estado)&&(d.textoReceta||d.textoOCR))}
 function recReading(message=''){
  const d=recDraft, pending=recMode==='preview';
  const body=d.textoReceta||d.textoOCR||recLegacyText(d);const structured=recParseOCR(body);
  const title=d.nombre.startsWith('Receta escaneada ·')&&structured?.data?.nombre?structured.data.nombre:d.nombre;
  ciHub(recEsc(title),d.paginas>1?d.paginas+' páginas digitalizadas':'',recBack()+'<article class="panel rec-reading">'+(structured?recReadStructured(body,structured,d.textoOCR||body):recTextMarkup(body))+'</article>'+(pending&&d.origen==='Escaneo'?'<p class="rec-review-note">Verifica especialmente las fracciones, cantidades y temperaturas reconocidas.</p>':'')+
  '<div id="recFeedback" role="status">'+recEsc(message)+'</div>'+
- '<div class="rec-actions panel">'+(pending?'<button class="secondary" onclick="recEditText()">Corregir texto</button><button class="goldbtn" onclick="recSave()">Guardar receta</button>':'<button class="goldbtn" onclick="recPDF()">Abrir ficha PDF</button>')+'</div>','recipes');
+ '<div class="rec-actions panel">'+(pending?'<button class="secondary" onclick="recEditText()">Corregir texto</button><button class="goldbtn" onclick="recSave()">Guardar receta</button>':(recCanCorrect(d)?'<button class="secondary" onclick="recEditSaved()">Corregir texto</button>':'')+'<button class="goldbtn" onclick="recPDF()">Abrir ficha PDF</button>')+'</div>','recipes');
+}
+// Edición de una transcripción ya registrada: no se cambia el estado ni las fotos.
+function recEditSaved(){
+ if(busy||!recCanCorrect(recDraft))return;
+ const d=recDraft,original=d.textoReceta||d.textoOCR;
+ // Solo propone la fracción cotejada con la ficha Ent 004, versión 1.
+ const verified=recCorrectVerifiedOCR(original);
+ const corrected=verified!==original?original.replace(/(Cortar el filete de pollo en 6 tiras \(fingers\) de aprox\. )4["”]( de ancho\.)/i,'$1¾″$2'):original;
+ recMode='editSaved';recDirty=false;
+ ciHub('Corregir texto',recEsc(d.nombre),recBack()+
+ '<div class="panel rec-panel"><label>Nombre de la receta<input id="recSavedTitle" maxlength="200" value="'+recEsc(d.nombre)+'"></label><label>Texto de la receta<textarea id="recSavedText" maxlength="18000" rows="16">'+recEsc(corrected)+'</textarea></label></div>'+
+ '<div id="recFeedback" role="status">'+(corrected!==original?'Se corrigió la medida del paso 1 a ¾ de pulgada. Guarda para aplicar el cambio.':'')+'</div>'+
+ '<div class="panel rec-actions"><button class="secondary" onclick="recCancelSaved()">Cancelar</button><button class="goldbtn" onclick="recSaveCorrection()">Guardar corrección</button></div>','recipes');
+ recDirty=corrected!==original;
+ $('recSavedTitle').oninput=$('recSavedText').oninput=()=>{recDirty=true};
+}
+function recCancelSaved(){if(busy)return;if(recDirty&&!confirm('¿Descartar la corrección?'))return;recDirty=false;recMode='view';recReading()}
+async function recSaveCorrection(){
+ if(busy||recMode!=='editSaved'||!recCanCorrect(recDraft))return;
+ const nombre=$('recSavedTitle').value.trim(),textoReceta=$('recSavedText').value.trim();
+ if(!nombre||!textoReceta){recMsg('Escribe el nombre y el texto de la receta.',true);return}
+ recSetBusy(true);recMsg('Guardando corrección…',false);
+ try{
+  const pin=await requirePin();
+  recDraft=await serverCall('recetasCorregir',{id:recDraft.id,modificado:recDraft.modificado,nombre,textoReceta},pin);
+  recDirty=false;recMode='view';recReading('Corrección guardada.');
+ }catch(e){recMsg(e.message,true)}finally{recSetBusy(false)}
 }
 function recNew(){
  if(!recCanLeave())return;recDraft={id:null,modificado:null,nombre:'',origen:'Manual',estado:'Registrada',textoReceta:'',textoOCR:'',ingredientes:[],pasos:[]};recMode='manual';recEditText();
